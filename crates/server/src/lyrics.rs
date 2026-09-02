@@ -1,6 +1,8 @@
 use crate::error::AppError;
+use crate::rate_limit::client_ip;
 use crate::state::AppState;
 use axum::extract::{ConnectInfo, Query, State};
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -48,13 +50,14 @@ const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 async fn get_lyrics(
     State(state): State<Arc<AppState>>,
     ConnectInfo(addr): ConnectInfo<std::net::SocketAddr>,
+    headers: HeaderMap,
     Query(q): Query<LyricsQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     // This endpoint makes an outbound request on the caller's behalf. The
     // destination is fixed, so it cannot be pointed at anything else, but
     // without a limit it is still a free relay for hammering lrclib from our
     // address rather than the caller's.
-    if !state.lyrics_rate_limiter.check(addr.ip()) {
+    if !state.lyrics_rate_limiter.check(client_ip(&headers, &addr)) {
         return Err(AppError::RateLimited);
     }
     if q.artist.trim().is_empty() || q.track.trim().is_empty() {

@@ -1,8 +1,10 @@
 use crate::error::AppError;
+use crate::rate_limit::client_ip;
 use crate::state::AppState;
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use axum::extract::{ConnectInfo, State};
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -123,17 +125,14 @@ pub async fn current_user(db: &sqlx::PgPool, jar: &CookieJar) -> Option<UserView
     Some(UserView { id: row.try_get("id").ok()?, username: row.try_get("username").ok()? })
 }
 
-fn client_ip(addr: &SocketAddr) -> std::net::IpAddr {
-    addr.ip()
-}
-
 async fn register(
     State(state): State<Arc<AppState>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Json(creds): Json<Credentials>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !state.auth_rate_limiter.check(client_ip(&addr)) {
+    if !state.auth_rate_limiter.check(client_ip(&headers, &addr)) {
         return Err(AppError::RateLimited);
     }
     validate_username(&creds.username)?;
@@ -191,10 +190,11 @@ async fn authenticate(db: &sqlx::PgPool, creds: &Credentials) -> Result<UserView
 async fn login(
     State(state): State<Arc<AppState>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     jar: CookieJar,
     Json(creds): Json<Credentials>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !state.auth_rate_limiter.check(client_ip(&addr)) {
+    if !state.auth_rate_limiter.check(client_ip(&headers, &addr)) {
         return Err(AppError::RateLimited);
     }
     let user = authenticate(&state.db, &creds).await?;
@@ -216,9 +216,10 @@ struct TokenResponse {
 async fn issue_token(
     State(state): State<Arc<AppState>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(creds): Json<Credentials>,
 ) -> Result<impl IntoResponse, AppError> {
-    if !state.auth_rate_limiter.check(client_ip(&addr)) {
+    if !state.auth_rate_limiter.check(client_ip(&headers, &addr)) {
         return Err(AppError::RateLimited);
     }
     let user = authenticate(&state.db, &creds).await?;
