@@ -54,7 +54,7 @@ fn spawn_lanes(
                 font_size: bevy::text::FontSize::Px(18.0),
                 ..default()
             },
-            TextColor(Color::srgb(0.6, 0.6, 0.65)),
+            TextColor(crate::theme::SUB),
             Transform::from_xyz(x, stack_top + 20.0, 0.0),
         ));
 
@@ -66,7 +66,7 @@ fn spawn_lanes(
                 BreachRoot,
                 Sprite {
                     image: marker_texture.clone(),
-                    color: Color::srgb(0.0, 1.0, 0.62),
+                    color: crate::theme::PRIMARY,
                     custom_size: Some(Vec2::splat(20.0)),
                     ..default()
                 },
@@ -84,7 +84,7 @@ fn spawn_lanes(
                 },
                 Sprite {
                     image: warden_texture.clone(),
-                    color: Color::srgb(0.15, 0.15, 0.18),
+                    color: crate::theme::INACTIVE,
                     custom_size: Some(LAYER_SIZE),
                     ..default()
                 },
@@ -99,9 +99,9 @@ fn update_layers(racers: Query<&Racer>, mut layers: Query<(&WardenLayer, &mut Sp
         if let Ok(racer) = racers.get(layer.racer) {
             let cleared = (racer.progress * LAYER_COUNT as f32).floor() as usize;
             sprite.color = if layer.index < cleared {
-                Color::srgb(0.0, 1.0, 0.62)
+                crate::theme::PRIMARY
             } else {
-                Color::srgb(0.15, 0.15, 0.18)
+                crate::theme::INACTIVE
             };
         }
     }

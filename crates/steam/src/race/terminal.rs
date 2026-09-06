@@ -48,7 +48,7 @@ fn spawn_ui(mut commands: Commands, racers: Query<(Entity, &Racer), With<DemoRac
                         font_size: bevy::text::FontSize::Px(26.0),
                         ..default()
                     },
-                    TextColor(Color::srgb(0.0, 1.0, 0.62)),
+                    TextColor(crate::theme::PRIMARY),
                 ));
             }
         });

@@ -5,6 +5,7 @@ mod multiplayer_plugin;
 mod net;
 mod race;
 mod racer;
+mod theme;
 mod typing;
 
 use multiplayer_plugin::MultiplayerPlugin;
@@ -24,9 +25,7 @@ fn main() {
             }),
             ..default()
         }))
-        // --background-color from the browser's default theme. It was a very
-        // dark blue-grey here and pure black there.
-        .insert_resource(ClearColor(Color::srgb_u8(0x00, 0x00, 0x00)))
+                .insert_resource(ClearColor(theme::BACKGROUND))
         .init_state::<RaceVisual>()
         .add_plugins(DemoProgressPlugin)
         .add_plugins(MultiplayerPlugin)

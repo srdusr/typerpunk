@@ -66,17 +66,12 @@ impl Plugin for TypingPlugin {
     }
 }
 
-// The same four colours the browser paints a passage with, taken from the
-// default theme's tokens in web/src/styles.css rather than picked by eye:
-// --correct-color, --error-color, --neutral-color and --caret-color. They
-// had drifted - the caret was yellow here and green there, and the red was a
-// different red - so the two clients did not look like the same product.
-// Written as hex bytes so they can be compared against the stylesheet
-// without converting anything.
-const CORRECT_COLOR: Color = Color::srgb_u8(0x00, 0xff, 0x9d);
-const INCORRECT_COLOR: Color = Color::srgb_u8(0xca, 0x47, 0x54);
-const PENDING_COLOR: Color = Color::srgb_u8(0x64, 0x66, 0x69);
-const CURSOR_COLOR: Color = Color::srgb_u8(0x00, 0xff, 0x9d);
+// The passage's four colours, from the shared theme rather than picked by
+// eye. See crates/steam/src/theme.rs.
+const CORRECT_COLOR: Color = crate::theme::PRIMARY;
+const INCORRECT_COLOR: Color = crate::theme::ERROR;
+const PENDING_COLOR: Color = crate::theme::NEUTRAL;
+const CURSOR_COLOR: Color = crate::theme::PRIMARY;
 
 fn spawn_typing_overlay(mut commands: Commands) {
     commands.spawn((

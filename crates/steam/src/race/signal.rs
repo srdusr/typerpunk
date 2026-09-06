@@ -42,12 +42,15 @@ fn spawn_pulses(
     let pulse_texture: Handle<Image> = asset_server.load("sprites/pulse.png");
     let marker_texture: Handle<Image> = asset_server.load("sprites/racer_marker.png");
 
+    // Counts opponents rather than lanes: the local racer takes the accent
+    // and must not consume a player hue, so the browser's mapping is only
+    // reproduced if the index skips them.
+    let mut opponent_index = 0;
     for (lane, (entity, racer)) in racers.iter().enumerate() {
-        let color = if racer.is_local {
-            Color::srgb(0.0, 1.0, 0.62)
-        } else {
-            Color::srgb(1.0, 0.3, 0.5)
-        };
+        let color = crate::theme::racer(racer.is_local, opponent_index);
+        if !racer.is_local {
+            opponent_index += 1;
+        }
         commands.spawn((
             SignalEntity,
             Pulse { racer: entity },
@@ -73,7 +76,7 @@ fn spawn_pulses(
                 Pulse { racer: entity },
                 Sprite {
                     image: marker_texture.clone(),
-                    color: Color::srgb(0.0, 1.0, 0.62),
+                    color: crate::theme::PRIMARY,
                     custom_size: Some(Vec2::splat(20.0)),
                     ..default()
                 },
@@ -98,7 +101,7 @@ fn draw_track(mut gizmos: Gizmos, racers: Query<&Racer, With<DemoRace>>) {
         gizmos.line_2d(
             Vec2::new(TRACK_START_X, y),
             Vec2::new(TRACK_END_X, y),
-            Color::srgba(0.0, 1.0, 0.62, 0.25),
+            crate::theme::PRIMARY.with_alpha(0.25),
         );
     }
 }
