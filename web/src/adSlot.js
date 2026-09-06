@@ -23,6 +23,13 @@ import { getUser, onAuthChange } from './auth.js';
 // supporter flag. Never shown while typing: interrupting somebody mid-test is
 // the one placement that would cost more than it earns.
 //
+// Until a network is actually wired, nothing is shown and nothing is
+// reserved. An empty labelled box is worse than no box: it advertises that
+// the site intends to carry ads while earning nothing, and it costs the
+// layout the same vertical space a real banner would. Set AD_NETWORK to the
+// network's name at the point a tag really goes in; every slot, the header
+// offset and the side rails come back with it.
+//
 // The slot sits across the top of the page, where a site's navigation bar
 // usually goes, and the header moves down to make room rather than being
 // covered. Screens that must not carry it call setAdBannerScreen with their
@@ -39,7 +46,13 @@ const SIZES = {
     skyscraper: { w: 160, h: 600, mobileW: 160, mobileH: 600 },
 };
 
+/// The ad network in use, or null while there is none. See the note above
+/// before changing this: the CSP, the privacy page and consent all have to
+/// move with it.
+const AD_NETWORK = null;
+
 export function shouldShowAds() {
+    if (!AD_NETWORK) return false;
     const user = getUser();
     // A signed-out visitor is a free user for this purpose.
     return !user || !user.is_supporter;
@@ -75,6 +88,7 @@ export function renderAdSlot(root, { size = 'banner', label = 'Advertisement' } 
 // them beside the content, which the stylesheet decides, and they are the
 // first thing dropped on a narrow window.
 export function mountSideAdRails() {
+    if (!AD_NETWORK) return NO_SLOTS;
     const rails = ['left', 'right'].map(side => {
         const rail = document.createElement('div');
         rail.className = `ad-rail ad-rail-${side}`;
@@ -99,6 +113,10 @@ export function mountSideAdRails() {
     };
 }
 
+// What both mount functions return while there is no network: the same shape
+// the real ones return, so callers need no branch of their own.
+const NO_SLOTS = { setScreen() {}, cleanup() {} };
+
 // Screens the banner stays off. Typing and passive reading are both somebody
 // working through a text, and the race lobby leads straight into typing.
 const HIDDEN_ON = new Set(['typing', 'passive', 'multiplayer']);
@@ -107,6 +125,7 @@ const HIDDEN_ON = new Set(['typing', 'passive', 'multiplayer']);
 /// screen does not reload it. Returns a function that takes the current
 /// screen name.
 export function mountTopAdBanner() {
+    if (!AD_NETWORK) return NO_SLOTS;
     const bar = document.createElement('div');
     bar.className = 'ad-banner-top';
     document.body.insertBefore(bar, document.body.firstChild);
