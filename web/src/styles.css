@@ -570,6 +570,15 @@ body {
     margin-left: -0.35rem;
     border-radius: var(--radius);
     cursor: pointer;
+    /* A flex item defaults to min-width:auto, so this could not shrink below
+       its own text and pushed the row wider than the screen: on a 320px
+       phone the accuracy column ran to x=336 and was clipped off the edge
+       entirely. A long name truncates now instead of costing the reader a
+       column. */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .leaderboard-name:hover {
