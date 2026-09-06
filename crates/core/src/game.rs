@@ -319,22 +319,27 @@ impl Game {
                 word_start -= 1;
             }
 
-            // Same restriction plain Backspace enforces via
-            // can_backspace_to_position, applied here too: only reach back
-            // into an already-completed word when there's an actual
-            // uncorrected mistake somewhere to fix. Otherwise clamp to the
-            // start of the word currently being typed.
-            let current_word_start = self.get_current_word_start();
-            if word_start < current_word_start && !self.has_errors_before_position(chars.len()) {
-                word_start = current_word_start;
-            }
+            // No clamp to the current word here, deliberately. This used to
+            // refuse whenever the word behind the cursor was already
+            // finished and correct, which meant that immediately after
+            // typing a word and its space - the commonest state there is -
+            // Ctrl+Backspace did nothing at all, while one keystroke earlier
+            // it deleted the whole word. The terminal client has always
+            // deleted the word outright here
+            // (App::handle_backspace_with_rules), so the restriction was
+            // also a difference between the two clients for the same key.
+            // Plain Backspace keeps its own rule; this is the word key, and
+            // a word key that silently does nothing reads as broken.
             if word_start >= chars.len() {
                 return Ok(false);
             }
             new_input = chars[..word_start].iter().collect();
         } else {
-            // Regular backspace: delete one character
-            if !self.can_backspace_to_position(new_input.len() - 1) {
+            // Regular backspace: delete one character. Counted in
+            // characters, not bytes - the position is compared against
+            // get_current_word_start, which is a character index.
+            let last = new_input.chars().count() - 1;
+            if !self.can_backspace_to_position(last) {
                 return Ok(false);
             }
             new_input.pop();
@@ -346,26 +351,29 @@ impl Game {
     }
 
     /// Check if there are any errors before a specific position
+    /// Whether anything typed before `position` (a character index) does not
+    /// match the passage.
+    ///
+    /// Counted in characters throughout. This compared `String::len()`,
+    /// which is bytes, against character indices, so on any passage holding
+    /// a multi-byte character - the quote packs are full of curly
+    /// apostrophes and dashes - the comparison stopped short and errors past
+    /// that point were not seen.
     fn has_errors_before_position(&self, position: usize) -> bool {
-        let text_len = self.text.len().min(self.input.len());
-        for i in 0..text_len.min(position) {
-            if i < self.input.len() {
-                let input_char = self.input.chars().nth(i);
-                let text_char = self.text.chars().nth(i);
-                if input_char != text_char {
-                    return true; // Found an error
-                }
-            }
-        }
-        false
+        self.input
+            .chars()
+            .zip(self.text.chars())
+            .take(position)
+            .any(|(input_char, text_char)| input_char != text_char)
     }
 
     /// Check if backspace is allowed to a specific position
     /// Returns true if:
     /// 1. We're in the current word (can always backspace within current word)
     /// 2. There are errors in previous words (can backspace to fix them)
+    /// `target_pos` is a character index, matching get_current_word_start.
     fn can_backspace_to_position(&self, target_pos: usize) -> bool {
-        if target_pos >= self.input.len() {
+        if target_pos >= self.input.chars().count() {
             return false;
         }
 
@@ -375,37 +383,40 @@ impl Game {
             return true;
         }
 
-        // Check if there are any errors in the text before the target position
-        let text_len = self.text.len().min(self.input.len());
-        for i in 0..text_len.min(target_pos + 1) {
-            if i < self.input.len() {
-                let input_char = self.input.chars().nth(i);
-                let text_char = self.text.chars().nth(i);
-                if input_char != text_char {
-                    return true; // Found an error, allow backspace
-                }
-            }
-        }
-
-        false // No errors found, don't allow backspace to previous words
+        // An uncorrected mistake anywhere before the target is what earns the
+        // right to reach back past the current word.
+        self.has_errors_before_position(target_pos + 1)
     }
 
     /// Get the start position of the current word
+    /// Where the region the typist may still edit begins.
+    ///
+    /// Trailing whitespace counts as part of it. Without that, a space that
+    /// has just been typed sits outside the editable region and cannot be
+    /// deleted by any key: the word before it is finished and correct, so
+    /// the rule protects it, and the "current word" is empty. Typing two
+    /// spaces made the inconsistency visible - the second was deletable and
+    /// the first was not.
+
+    /// Where plain Backspace may still reach back to.
+    ///
+    /// Typing the space after a word is what commits it: from that point the
+    /// position sits before this boundary and Backspace refuses, which is
+    /// the rule that stops a correct word being re-edited. That also makes
+    /// the space itself undeletable, which looks like an oversight and is
+    /// not - it is the wall the rule is built on. Ctrl+Backspace does not
+    /// consult this at all; it is the word key and deletes regardless.
     fn get_current_word_start(&self) -> usize {
         let mut word_start = 0;
         let mut in_word = false;
-        
         for (i, c) in self.input.chars().enumerate() {
             if c.is_whitespace() {
-                if in_word {
-                    word_start = i + 1;
-                }
+                if in_word { word_start = i + 1; }
                 in_word = false;
             } else {
                 in_word = true;
             }
         }
-        
         word_start
     }
 
@@ -568,17 +579,29 @@ mod tests {
         assert!(game.handle_backspace(true).unwrap());
         assert_eq!(game.get_input(), "Hallo world ");
 
-        // Test with no errors - should not allow ctrl+backspace to cross
-        // into the previous (already-completed) word. Trailing space puts
-        // the cursor right at the word boundary rather than mid-word --
-        // mid-word, ctrl+backspace deleting the current word in progress is
-        // always allowed regardless of errors, since that's not "reaching
-        // back" into anything.
+        // With no errors and the cursor just past a completed word, this
+        // used to refuse. That was the reported bug: one keystroke earlier,
+        // at "Hello world test", the same key deleted the whole word, and
+        // typing the space made it do nothing at all. The terminal client
+        // never had the restriction either. Ctrl+Backspace is the word key
+        // and now always removes the trailing whitespace and the word before
+        // it, whether or not anything is mistyped.
         let mut game2 = Game::new();
         game2.set_text("Hello world test today".to_string());
         game2.handle_input("Hello world test ").unwrap(); // No errors
 
-        assert!(!game2.handle_backspace(true).unwrap());
+        assert!(game2.handle_backspace(true).unwrap());
+        assert_eq!(game2.get_input(), "Hello world ");
+
+        // Plain Backspace keeps its own rule, and it is a different one: the
+        // space that commits a word is the wall, so with nothing mistyped it
+        // refuses rather than letting a correct word be re-edited. Asserted
+        // here so the two keys cannot silently converge again.
+        let mut game2b = Game::new();
+        game2b.set_text("Hello world test today".to_string());
+        game2b.handle_input("Hello world test ").unwrap();
+        assert!(!game2b.handle_backspace(false).unwrap());
+        assert_eq!(game2b.get_input(), "Hello world test ");
 
         // Test going back to previous word with errors
         let mut game3 = Game::new();
