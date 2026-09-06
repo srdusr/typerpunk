@@ -45,6 +45,9 @@ pub struct AppState {
     /// Keyed by user: enough for someone contributing in a sitting, not
     /// enough for a script to fill the moderation queue.
     pub submission_rate_limiter: RateLimiter<String>,
+    /// Keyed by address, not by user: the suggestion box takes signed-out
+    /// feedback, so there is often no user to key on.
+    pub suggestion_rate_limiter: RateLimiter,
     /// Set from COOKIE_SECURE. Off for plain-HTTP local dev, must be on
     /// behind TLS in production or browsers silently drop the cookie.
     pub cookie_secure: bool,
@@ -78,6 +81,7 @@ impl AppState {
             stats_rate_limiter: RateLimiter::new(60, Duration::from_secs(5 * 60)),
             lyrics_rate_limiter: RateLimiter::new(30, Duration::from_secs(60)),
             submission_rate_limiter: RateLimiter::new(20, Duration::from_secs(60 * 60)),
+            suggestion_rate_limiter: RateLimiter::new(5, Duration::from_secs(60 * 60)),
             cookie_secure,
             rooms: new_registry(),
             race_texts,

@@ -21,6 +21,10 @@ const CATEGORIES = [
 const MIN_CONTENT = 40;
 const MAX_CONTENT = 600;
 
+// The suggestion box's own limits, from crates/server/src/suggestions.rs.
+const MIN_SUGGESTION = 10;
+const MAX_SUGGESTION = 2000;
+
 export function renderContributeScreen(root, { onBack, onShowStats, onShowPlaceholder, onShowAccount, onShowLeaderboard, onShowFriends, onShowMultiplayer, onShowStore }) {
     let mine = [];
     let queue = [];
@@ -29,6 +33,8 @@ export function renderContributeScreen(root, { onBack, onShowStats, onShowPlaceh
     let roleHolders = [];
     let userSearch = [];
     let orders = [];
+    let suggestions = [];
+    let suggestionSent = false;
     let cleanupInner = null;
 
     function statusLabel(s) {
@@ -56,6 +62,8 @@ export function renderContributeScreen(root, { onBack, onShowStats, onShowPlaceh
         } else {
             orders = [];
         }
+        // Same shape again: a 401 means "not a moderator".
+        try { suggestions = await api.get('/api/suggestions/queue'); } catch { suggestions = []; }
     }
 
     function submissionRow(s, moderating) {
@@ -156,6 +164,41 @@ export function renderContributeScreen(root, { onBack, onShowStats, onShowPlaceh
                             : `<div class="stats-empty">Nothing waiting.</div>`}
                     ` : ''}
                 `}
+
+                <h3>Suggest something</h3>
+                <div class="settings-hint">A feature you want, or something that is in the way. It goes straight to the maintainer and is not shown publicly. You do not need an account.</div>
+                ${suggestionSent ? `
+                    <div class="stats-empty">Sent. Thank you.</div>
+                ` : `
+                    <form class="account-form suggestion-form">
+                        <textarea class="custom-textarea suggestion-body" rows="4" placeholder="What would make this better?" required></textarea>
+                        <div class="contribute-count"><span class="suggestion-len">0</span> / ${MAX_SUGGESTION}</div>
+                        <button class="menu-button primary" type="submit">Send</button>
+                        <div class="custom-error suggestion-error"></div>
+                    </form>
+                `}
+
+                ${isModerator ? `
+                    <h3>Suggestions received${suggestions.filter(s => !s.handled).length ? ` (${suggestions.filter(s => !s.handled).length})` : ''}</h3>
+                    ${suggestions.length ? `
+                        <div class="submission-list">
+                            ${suggestions.map(s => `
+                                <div class="submission-row${s.handled ? ' suggestion-handled' : ''}" data-suggestion="${escapeHtml(s.id)}">
+                                    <div class="submission-head">
+                                        <span class="submission-by">${s.username ? escapeHtml(s.username) : 'signed out'}</span>
+                                        ${s.page ? `<span class="submission-category">${escapeHtml(s.page)}</span>` : ''}
+                                        <span class="submission-status">${escapeHtml(s.created_at)}</span>
+                                    </div>
+                                    <div class="submission-content">${escapeHtml(s.body)}</div>
+                                    ${s.handled ? '' : `
+                                        <div class="submission-actions">
+                                            <button class="menu-button small quiet" data-action="mark-handled" data-suggestion="${escapeHtml(s.id)}">Mark handled</button>
+                                        </div>`}
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : '<div class="stats-empty">Nothing yet.</div>'}
+                ` : ''}
             </div>
         `;
 
@@ -196,6 +239,44 @@ export function renderContributeScreen(root, { onBack, onShowStats, onShowPlaceh
             });
         }
 
+        const suggestionForm = root.querySelector('.suggestion-form');
+        if (suggestionForm) {
+            const body = suggestionForm.querySelector('.suggestion-body');
+            const lenEl = suggestionForm.querySelector('.suggestion-len');
+            const errorEl = suggestionForm.querySelector('.suggestion-error');
+            const paint = () => {
+                const n = body.value.trim().length;
+                lenEl.textContent = String(n);
+                lenEl.classList.toggle('bad', n > 0 && (n < MIN_SUGGESTION || n > MAX_SUGGESTION));
+            };
+            body.addEventListener('input', paint);
+            paint();
+
+            suggestionForm.addEventListener('submit', async e => {
+                e.preventDefault();
+                errorEl.textContent = '';
+                try {
+                    // The screen it was sent from. Nothing else about the
+                    // session travels with it.
+                    await api.post('/api/suggestions', { body: body.value, page: 'contribute' });
+                    suggestionSent = true;
+                    await load();
+                    render();
+                } catch (err) {
+                    errorEl.textContent = err instanceof ApiError ? err.message : 'Could not send - try again.';
+                }
+            });
+        }
+
+        root.querySelectorAll('[data-action="mark-handled"]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                try { await api.post(`/api/suggestions/${encodeURIComponent(btn.dataset.suggestion)}/handled`); }
+                catch { /* reloading below shows what actually happened */ }
+                await load();
+                render();
+            });
+        });
+
         const searchForm = root.querySelector('.admin-search-form');
         if (searchForm) {
             searchForm.addEventListener('submit', async e => {
@@ -227,7 +308,9 @@ export function renderContributeScreen(root, { onBack, onShowStats, onShowPlaceh
             });
         });
 
-        root.querySelectorAll('.submission-actions button:not([data-action="mark-shipped"])').forEach(btn => {
+        // Approve/Reject only. The other two actions live in a
+        // .submission-actions of their own and are wired above.
+        root.querySelectorAll('.submission-actions button:not([data-action="mark-shipped"]):not([data-action="mark-handled"])').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const row = btn.closest('.submission-row');
                 const decision = btn.dataset.action === 'approve' ? 'approve' : 'reject';

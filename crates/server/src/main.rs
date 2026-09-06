@@ -12,6 +12,7 @@ mod rate_limit;
 mod spotify;
 mod state;
 mod stats;
+mod suggestions;
 mod texts;
 
 use crate::state::RaceText;
@@ -97,6 +98,7 @@ fn build_app(app_state: Arc<AppState>) -> Router {
         .merge(spotify::router())
         .merge(lyrics::router())
         .merge(texts::router())
+        .merge(suggestions::router())
         .merge(admin::router())
         .merge(billing::router())
         .with_state(app_state)
