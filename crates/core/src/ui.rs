@@ -44,6 +44,8 @@ pub fn draw_main_menu(f: &mut Frame, app: &App) {
         format!("Mode: Words ({})", app.word_count)
     } else if app.time_mode_selected {
         format!("Mode: Time ({}s)", app.time_duration)
+    } else if app.zen_mode_selected {
+        "Mode: Zen (no timer, no limit)".to_string()
     } else {
         let cat = app.selected_category.as_deref().unwrap_or("Random");
         format!("Mode: {}", cat)
@@ -575,6 +577,14 @@ pub fn draw_typing_game(f: &mut Frame, app: &App) {
                 Style::default().fg(Color::DarkGray),
             )));
         }
+    }
+    // Zen ends on a key and on nothing else, so the key has to be on screen.
+    // Every other mode stops on its own, at the end of the text or the clock.
+    if app.zen_mode_selected {
+        lines.push(Line::from(Span::styled(
+            "Zen \u{b7} Ctrl+D to finish",
+            Style::default().fg(Color::DarkGray),
+        )));
     }
     lines.push(Line::from(Span::from("")));
     lines.push(Line::from(colored_text));

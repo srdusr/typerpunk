@@ -161,12 +161,18 @@ impl Default for TuiSettings {
 /// The rows of the Settings screen, in the order they are drawn.
 pub const SETTINGS_ROWS: usize = 6;
 
+/// How many words Zen generates. The same figure the browser uses.
+const ZEN_WORDS: usize = 800;
+
 pub struct App {
     pub config: Config,
     pub texts: Vec<Text>,
     pub categories: Vec<String>,
     pub selected_category: Option<String>, // None = Random
     pub words_mode_selected: bool,
+    /// No timer and no word limit. The passage is a long stream nobody is
+    /// expected to reach the end of, so it ends when the typist says so.
+    pub zen_mode_selected: bool,
     pub word_count: usize,
     pub words_punctuation: bool,
     pub words_numbers: bool,
@@ -284,6 +290,7 @@ impl App {
             categories,
             selected_category: None,
             words_mode_selected: false,
+            zen_mode_selected: false,
             word_count: 25,
             words_punctuation: false,
             words_numbers: false,
@@ -588,6 +595,7 @@ impl App {
             categories,
             selected_category: None,
             words_mode_selected: false,
+            zen_mode_selected: false,
             word_count: 25,
             words_punctuation: false,
             words_numbers: false,
@@ -661,6 +669,12 @@ impl App {
             let count = word_count_for_duration(self.time_duration);
             let text = generate_words(count, self.words_punctuation, self.words_numbers);
             self.current_words = Some(Text::from_all(&text, "", "en", "time"));
+        } else if self.zen_mode_selected {
+            // The same 800 words the browser generates for Zen. Long enough
+            // that reaching the end is not the point and nobody does; the
+            // test ends on the finish key instead.
+            let text = generate_words(ZEN_WORDS, self.words_punctuation, self.words_numbers);
+            self.current_words = Some(Text::from_all(&text, "", "en", "zen"));
         } else {
             self.current_words = None;
             self.current_text_index = self.pick_random_index();
@@ -773,17 +787,20 @@ impl App {
     /// Slot order matches the web menu: Random -> Words -> Time -> each
     /// category -> Custom -> back to Random.
     fn cycle_mode(&mut self, forward: bool) {
-        let total = self.categories.len() + 4; // Random + Words + Time + categories + Custom
+        // Random + Words + Time + Zen + categories + Custom
+        let total = self.categories.len() + 5;
         let current_pos = if self.custom_mode_selected {
             total - 1
         } else if self.time_mode_selected {
             2
         } else if self.words_mode_selected {
             1
+        } else if self.zen_mode_selected {
+            3
         } else {
             match &self.selected_category {
                 None => 0,
-                Some(cur) => self.categories.iter().position(|c| c == cur).map(|p| p + 3).unwrap_or(0),
+                Some(cur) => self.categories.iter().position(|c| c == cur).map(|p| p + 4).unwrap_or(0),
             }
         };
         let next_pos = if forward {
@@ -794,6 +811,7 @@ impl App {
         self.custom_mode_selected = false;
         self.words_mode_selected = false;
         self.time_mode_selected = false;
+        self.zen_mode_selected = false;
         self.selected_category = None;
         if next_pos == total - 1 {
             self.custom_mode_selected = true;
@@ -801,8 +819,10 @@ impl App {
             self.words_mode_selected = true;
         } else if next_pos == 2 {
             self.time_mode_selected = true;
+        } else if next_pos == 3 {
+            self.zen_mode_selected = true;
         } else if next_pos != 0 {
-            self.selected_category = Some(self.categories[next_pos - 3].clone());
+            self.selected_category = Some(self.categories[next_pos - 4].clone());
         }
     }
 
@@ -1036,6 +1056,22 @@ impl App {
             },
             State::TypingGame => {
                 match key.code {
+                    // Before the Char arm below, which matches every
+                    // character and would otherwise swallow this.
+                    //
+                    // Zen has no clock and no end of text, so it needs a way
+                    // to say "done". Ctrl+D is the terminal's own idiom for
+                    // end of input, and nothing else on this screen uses it.
+                    crossterm::event::KeyCode::Char('d')
+                        if self.zen_mode_selected
+                            && key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) =>
+                    {
+                        if self.stats.is_running() {
+                            self.stats.stop();
+                            self.state = State::EndScreen;
+                            self.record_finished_test();
+                        }
+                    }
                     crossterm::event::KeyCode::Char(c) => {
                         // Handle control-word delete (Ctrl+W, or Ctrl+H on terminals
                         // that send it in place of Ctrl+Backspace).
