@@ -10,6 +10,26 @@ import { escapeHtml } from '../util.js';
 
 const POLL_INTERVAL_MS = 4000;
 
+// Lyrics mode is not finished, and this is the one switch that says so.
+// Set it to true and the screen goes back to the real Connect Spotify flow
+// below, which is written and wired; nothing else has to change.
+//
+// It is off because of the account, not the code. Spotify's Web API now
+// refuses every call - /v1/me included - with "Active premium subscription
+// required for the owner of the app", and it checks the tier of whoever owns
+// the application, not the listener. On a free account the flow gets past
+// the 501 that a missing client id gives you and then fails 403 for everyone.
+// Credentials do not fix that; only the app owner holding Premium does.
+//
+// Saying so on the screen is better than letting somebody connect their
+// account and meet an error that explains nothing.
+const LYRICS_ENABLED = false;
+
+const UNDER_CONSTRUCTION_TEXT =
+    'Lyrics mode is not finished yet. It needs a Spotify account tier the '
+    + 'project does not have, so connecting yours would not work. Everything '
+    + 'else on the site is unaffected.';
+
 // Connect Spotify -> poll what's currently playing -> fetch synced lyrics
 // for it -> hand the result to onLyricsReady, which app.js implements by
 // setting it as the active custom text and starting a game exactly like a
@@ -23,6 +43,7 @@ export function renderLyricsScreen(root, { onBack, onLyricsReady, onShowStats, o
     let stopped = false;
 
     function bodyText() {
+        if (!LYRICS_ENABLED) return UNDER_CONSTRUCTION_TEXT;
         if (status === 'signed-out') return 'Sign in first - the Spotify connection is tied to your account.';
         if (status === 'not-connected') return 'Connect your Spotify account to type along with whatever you\'re playing.';
         if (status === 'not-configured') return message;
@@ -34,10 +55,10 @@ export function renderLyricsScreen(root, { onBack, onLyricsReady, onShowStats, o
             <div class="stats-screen">
                 <button class="screen-close" data-action="menu" aria-label="Close" data-tooltip="Close (Esc)">${CLOSE_ICON}</button>
                 ${logoLockup()}
-                <h2>Lyrics</h2>
+                <h2>Lyrics${LYRICS_ENABLED ? '' : ' <span class="under-construction">under construction</span>'}</h2>
                 <div class="stats-placeholder">${escapeHtml(bodyText())}</div>
-                ${status === 'signed-out' ? `<button class="menu-button" data-action="go-account">Sign In</button>` : ''}
-                ${status === 'not-connected' ? `<a class="menu-button" href="${apiUrl('/api/spotify/login')}">Connect Spotify</a>` : ''}
+                ${LYRICS_ENABLED && status === 'signed-out' ? `<button class="menu-button" data-action="go-account">Sign In</button>` : ''}
+                ${LYRICS_ENABLED && status === 'not-connected' ? `<a class="menu-button" href="${apiUrl('/api/spotify/login')}">Connect Spotify</a>` : ''}
             </div>
         `;
         root.querySelectorAll('[data-action="menu"]').forEach(el => el.addEventListener('click', () => { stopped = true; onBack(); }));
@@ -119,7 +140,10 @@ export function renderLyricsScreen(root, { onBack, onLyricsReady, onShowStats, o
         }
     }
 
-    poll();
+    // No polling while the mode is off: every request would reach a Spotify
+    // API that refuses it, four seconds apart, for as long as the screen is
+    // open.
+    if (LYRICS_ENABLED) poll();
 
     return () => {
         stopped = true;

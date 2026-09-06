@@ -18,6 +18,18 @@
        so nothing below has to know whether a banner exists. */
     --ad-banner-height: 3.75rem;
     --ad-banner-h: 0px;
+    /* The gutter either side of the menu, and the width of the column
+       inside it. The two are defined together because the column has to be
+       capped by what the gutter actually leaves: capped against the raw
+       viewport instead, the buttons came out wider than the padded box they
+       sit in and hung 16px over it on both sides. */
+    --menu-pad: 2rem;
+    /* The width of the menu column: the Start buttons, and the wordmark
+       above them. Both read it, so they cannot drift apart. Fixed at 360px
+       where there is room - a content-sized button changed width every time
+       you picked a mode with a longer name, and shifted the whole centred
+       column sideways with it. */
+    --menu-width: min(360px, 100vw - 2 * var(--menu-pad));
     /* Set from the measured top rail by renderTopRail, because the rail is
        one row signed in and two signed out. The fallback covers the moment
        before the first measurement lands. */
@@ -312,8 +324,8 @@ body {
     width: 100%;
     max-width: 700px;
     margin: 0 auto;
-    padding-left: 2rem;
-    padding-right: 2rem;
+    padding-left: var(--menu-pad);
+    padding-right: var(--menu-pad);
     padding-bottom: 2rem;
     overflow-y: auto;
     box-sizing: border-box;
@@ -337,33 +349,43 @@ body {
 
 .logo-hero {
     position: static;
-    /* Sized to the buttons beneath it rather than to nothing in particular:
-       the menu buttons are 250px wide at 1.2rem, and this sits above them. */
-    font-size: 2.5rem;
+    /* Sized to span the buttons underneath it, not merely to sit above them.
+       The divisor is the lockup's own width in ems - mark, its margin, and
+       nine letters - measured rather than guessed, so dividing the column
+       width by it gives a lockup exactly that wide. Both come from
+       --menu-width, so the two track each other at every screen size. */
+    font-size: calc(var(--menu-width) / 7.27);
+    /* In em, not px. A fixed letter-spacing does not scale with the font,
+       so the lockup would overshoot the column as the screen narrowed. */
+    letter-spacing: 0.05em;
     gap: 0;
     margin-bottom: 2rem;
     cursor: default;
-    /* Three columns, the third empty and the same width as the first. That
-       puts the wordmark in the exact centre of the row with the mark to its
-       left, which is what has to line up with the buttons underneath.
-       Centring the mark and the name together as one flex box put the name
-       16px right of everything below it. */
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    /* The lockup spans the button column: mark hard against its left edge,
+       name running to its right edge, so the three read as one column.
+       This was a three-column grid that centred the wordmark alone and let
+       the mark hang off to its left, which centred the name but left the
+       lockup as a whole sitting 33px left of the buttons on a wide screen
+       and 16px right of them on a phone. */
+    display: flex;
     align-items: center;
-    width: 100%;
+    justify-content: flex-start;
+    width: var(--menu-width);
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* letter-spacing applies after the last character as well, so without this
+   the lockup ends a space short of its own right edge. */
+.logo-hero .logo-word {
+    margin-right: -0.05em;
 }
 
 .logo-hero .logo-mark {
-    grid-column: 1;
-    justify-self: end;
+    flex: 0 0 auto;
     margin-right: 0.4em;
     width: 1.05em;
     height: 1.05em;
-}
-
-.logo-hero .logo-word {
-    grid-column: 2;
 }
 
 .logo-hero:hover .logo-word-a {
@@ -660,10 +682,8 @@ body {
 
 .start-group {
     position: relative;
-    /* Fixed, not content-sized - a content-sized button changed width (and
-       shifted everything else in the centered column sideways with it)
-       every time you picked a mode with a longer or shorter name. */
-    width: 360px;
+    /* See --menu-width for why this is fixed, and why it is capped. */
+    width: var(--menu-width);
 }
 
 /* Sits directly above the Start button it describes, replacing the old
@@ -872,13 +892,15 @@ body {
    panel of them read as a list of plain text labels with no sign that any of
    it could be clicked. Inside this panel they keep an outline. */
 .settings-panel .menu-button.quiet,
-.custom-panel .menu-button.quiet {
+.custom-panel .menu-button.quiet,
+.download-panel .menu-button.quiet {
     border-color: var(--border-color);
     color: var(--text-color);
 }
 
 .settings-panel .menu-button.quiet:hover,
-.custom-panel .menu-button.quiet:hover {
+.custom-panel .menu-button.quiet:hover,
+.download-panel .menu-button.quiet:hover {
     border-color: var(--primary-color);
 }
 
@@ -983,7 +1005,8 @@ body {
     text-align: left;
 }
 
-.custom-panel {
+.custom-panel,
+.download-panel {
     width: 100%;
     max-width: 480px;
     display: flex;
@@ -1008,7 +1031,8 @@ body {
    Centred, opaque, above the fixed chrome, and scrolling internally when the
    content is taller than the screen. */
 .settings-panel:not([hidden]),
-.custom-panel:not([hidden]) {
+.custom-panel:not([hidden]),
+.download-panel:not([hidden]) {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -1029,6 +1053,7 @@ body {
    any of it could be clicked. Inside these panels they keep an outline. */
 .settings-panel .menu-button.quiet,
 .custom-panel .menu-button.quiet,
+.download-panel .menu-button.quiet,
 .rail-settings-panel .menu-button.quiet {
     border-color: var(--border-color);
     color: var(--text-color);
@@ -1036,6 +1061,7 @@ body {
 
 .settings-panel .menu-button.quiet:hover,
 .custom-panel .menu-button.quiet:hover,
+.download-panel .menu-button.quiet:hover,
 .rail-settings-panel .menu-button.quiet:hover {
     border-color: var(--primary-color);
     color: var(--primary-color);
@@ -1536,7 +1562,9 @@ body {
 /* Mobile adjustments */
 @media (max-width: 768px) {
     .logo-hero {
-        font-size: 2.1rem;
+        /* No font-size here. It comes from --menu-width so the wordmark
+           keeps spanning the buttons at every width; a fixed size here
+           overrode that and left the lockup short of the column. */
         margin-bottom: 1.5rem;
     }
 
@@ -3746,6 +3774,82 @@ body::-webkit-scrollbar, .app::-webkit-scrollbar, #root::-webkit-scrollbar {
     border-color: color-mix(in srgb, var(--error-color) 45%, transparent);
 }
 
+/* A picked Obsidian vault. The note list is scrolled rather than allowed to
+   grow: a real vault holds hundreds of notes, and the panel's own buttons
+   have to stay reachable underneath it. */
+.custom-vault {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    width: 100%;
+}
+
+.custom-vault-name {
+    font-size: 0.8rem;
+    color: var(--neutral-color);
+    word-break: break-all;
+}
+
+.custom-vault-filter {
+    width: 100%;
+    background: transparent;
+    color: var(--text-color);
+    border: var(--border-width) solid var(--neutral-color);
+    border-radius: var(--radius);
+    padding: 0.4rem 0.6rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+}
+
+.custom-vault-filter:focus-visible {
+    outline: none;
+    border-color: var(--primary-color);
+}
+
+.custom-vault-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    max-height: 14rem;
+    overflow-y: auto;
+}
+
+.custom-vault-note {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: none;
+    border: var(--border-width) solid var(--neutral-color);
+    border-radius: var(--radius);
+    padding: 0.4rem 0.7rem;
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+}
+
+.custom-vault-note:hover {
+    border-color: var(--primary-color);
+}
+
+.custom-vault-note-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The folder inside the vault. Two folders very often hold a note of the
+   same name, so the name alone does not identify one. */
+.custom-vault-note-folder {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    color: var(--sub-color);
+    font-family: 'JetBrains Mono', monospace;
+}
+
 /* Appointing moderators. Sits with the review queue because it is the same
    job: deciding who looks after submitted passages. */
 .admin-search-form { width: 100%; max-width: 34rem; }
@@ -3806,7 +3910,10 @@ body::-webkit-scrollbar, .app::-webkit-scrollbar, #root::-webkit-scrollbar {
    and the rail started at x=67, so they overlapped by 75px. Both give ground
    here, and the close button drops below the rail rather than under it. */
 @media (max-width: 700px) {
-    .logo {
+    /* Not the hero. This rule is a class deep and lands later in the file
+       than .logo-hero's own 768px size, so an unscoped .logo won the cascade
+       and shrank the menu's headline wordmark to 15px. */
+    .logo:not(.logo-hero) {
         font-size: 0.95rem;
         letter-spacing: 1px;
     }
@@ -4054,4 +4161,191 @@ body::-webkit-scrollbar, .app::-webkit-scrollbar, #root::-webkit-scrollbar {
     width: 100%;
     display: flex;
     justify-content: center;
+}
+
+
+/* The Download panel. Each entry is a build command rather than a file, so
+   the copy button is the download button. */
+.menu-download {
+    align-self: center;
+}
+
+.download-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    border: var(--border-width) solid var(--neutral-color);
+    border-radius: var(--radius);
+    padding: 0.75rem;
+}
+
+.download-item-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.download-item-name {
+    font-size: 0.9rem;
+    color: var(--text-color);
+}
+
+.download-item-platforms {
+    font-size: 0.7rem;
+    color: var(--sub-color);
+    font-family: 'JetBrains Mono', monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.download-item-note {
+    font-size: 0.8rem;
+    color: var(--sub-color);
+}
+
+/* Scrolled rather than wrapped: a wrapped shell command hides where one line
+   ends and the next begins, which is the one thing you must not get wrong
+   when copying it by eye. */
+.download-command {
+    margin: 0;
+    padding: 0.5rem 0.6rem;
+    border: var(--border-width) solid var(--border-color);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--text-color) 6%, transparent);
+    color: var(--text-color);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre;
+}
+
+/* An anchor styled as a button needs the button's own centring back. */
+.download-panel a.menu-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+/* Phone layout.
+   
+   Three things break below 600px, all of them from fixed-position chrome
+   that has no room left to sit in:
+   
+   1. The corner wordmark and the top rail are both pinned to the top line.
+      At 390px the rail's five icons plus the sign-in links already reach
+      the middle of the screen, and the typing screen adds a sixth icon, so
+      the rail lands on top of the word TYPERPUNK.
+   2. The footer's five links wrap to three lines and take a quarter of the
+      screen.
+   3. The Enter/Esc hint names two keys a phone does not have. */
+@media (max-width: 600px) {
+    :root {
+        /* 2rem either side costs a 320px screen a fifth of its width. */
+        --menu-pad: 1rem;
+    }
+
+    /* The mark alone still identifies the site, and it is what the rail
+       needs the space back from. The hero wordmark on the menu is
+       untouched: that one has the width to itself. The typing screen's
+       lockup carries no .logo-corner class, so this keys on not being the
+       hero rather than on being a corner. */
+    .logo:not(.logo-hero) .logo-word {
+        display: none;
+    }
+
+    .top-rail {
+        top: 0.6rem;
+        right: 0.6rem;
+    }
+
+    /* left:50% with no right edge leaves a fixed element only half the
+       viewport to lay itself out in, so the footer wrapped to three lines
+       at 195px however wide the screen was. Spanning both edges and
+       centring the contents gives it the whole width. */
+    .site-footer {
+        left: 1rem;
+        right: 1rem;
+        transform: none;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.4rem;
+        row-gap: 0.15rem;
+    }
+
+    /* Clear of the corner rails, which keep the bottom line. */
+    .site-footer,
+    .menu-key-hint {
+        bottom: 4.25rem;
+    }
+
+    .menu-key-hint {
+        bottom: 7rem;
+    }
+}
+
+/* A touch device has no Enter and no Esc, so the hint names two keys that
+   are not there. Keyed on the input device rather than the width: a small
+   window on a desktop still has a keyboard. */
+@media (hover: none) and (pointer: coarse) {
+    .menu-key-hint {
+        display: none;
+    }
+}
+
+/* Suggestions. One word, centred under the passage, with the character to
+   press next picked out. Sized well above the passage text: the point is to
+   be readable without looking away from what you are typing. */
+.suggestion-bar {
+    min-height: 2.2rem;
+    margin: 0.25rem auto 1rem auto;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.6rem;
+    letter-spacing: 2px;
+    color: var(--sub-color);
+    user-select: none;
+}
+
+/* Already typed. Dimmed rather than hidden, so the word does not appear to
+   shorten as you work through it. */
+.suggestion-done {
+    opacity: 0.35;
+}
+
+.suggestion-next {
+    color: var(--primary-color);
+    border-bottom: 2px solid var(--primary-color);
+}
+
+@media (max-width: 600px) {
+    .suggestion-bar {
+        font-size: 1.2rem;
+        min-height: 1.8rem;
+        margin-bottom: 0.5rem;
+    }
+}
+
+/* A suggestion already dealt with. Kept in the list rather than removed, so
+   the same one is not answered twice. */
+.suggestion-handled {
+    opacity: 0.5;
+}
+
+/* A mode that is present but not finished. Deliberately quiet: it is a note
+   about the state of the feature, not a warning about anything the reader
+   did. */
+.under-construction {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6em;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--sub-color);
+    border: var(--border-width) solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 0.15em 0.5em;
+    vertical-align: middle;
+    white-space: nowrap;
 }

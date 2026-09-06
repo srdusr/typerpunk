@@ -19,6 +19,10 @@ let settings = {
     caretBlink: true,
     hideLiveStats: false,
     blindMode: false,
+    // Off by default. It is a beginner's aid: it names the word you are on
+    // and the next character to press, which is help nobody who can already
+    // touch-type wants in their field of view.
+    suggestions: false,
     // On by default. A browser will not start an audio context before a user
     // gesture, and the first keystroke is one, so the first tone plays with
     // the first character typed rather than being swallowed. Anyone who does

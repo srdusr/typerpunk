@@ -13,7 +13,10 @@ import { api } from '../api.js';
 
 export function renderTypingGame(root, { game, text, attribution, category, explanation, language, progress, timeLimit, modeKey, zenMode, multiplayer, onFinish, onMainMenu, onRestart, onShowStats, onShowPlaceholder, onShowAccount, onShowLeaderboard, onShowFriends, onShowMultiplayer, onShowStore }) {
     const syntaxClasses = language ? highlightClasses(text, language) : null;
-    const { hideLiveStats, caretBlink, blindMode } = getSettings();
+    const { hideLiveStats, caretBlink, blindMode, suggestions } = getSettings();
+    // Blind Mode hides which characters are right. A bar naming the next
+    // character to press would hand that back, so the two cannot both be on.
+    const showSuggestions = suggestions && !blindMode;
     root.innerHTML = `
         <div class="typing-game${hideLiveStats ? ' hide-live-stats' : ''}${caretBlink ? '' : ' no-caret-blink'}">
             ${logoLockup()}
@@ -23,6 +26,7 @@ export function renderTypingGame(root, { game, text, attribution, category, expl
                 <input class="typing-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
             </div>
             <div class="attribution">- ${escapeHtml(attribution || 'Unknown')}</div>
+            ${showSuggestions ? `<div class="suggestion-bar" aria-hidden="true"></div>` : ''}
             ${explanation && !multiplayer ? `<div class="code-explainer"><span class="code-explainer-label">What this does</span>${escapeHtml(explanation)}</div>` : ''}
             <div class="wpm-stat"><div class="stat-label">WPM</div><div class="stat-value" data-field="wpm">0</div></div>
             <div class="acc-stat"><div class="stat-label">ACC</div><div class="stat-value" data-field="acc">100%</div></div>
@@ -33,6 +37,7 @@ export function renderTypingGame(root, { game, text, attribution, category, expl
     `;
 
     const textDisplay = root.querySelector('.text-display');
+    const suggestionBar = root.querySelector('.suggestion-bar');
     const input = root.querySelector('.typing-input');
     const wpmField = root.querySelector('[data-field="wpm"]');
     const accField = root.querySelector('[data-field="acc"]');
@@ -127,6 +132,44 @@ export function renderTypingGame(root, { game, text, attribution, category, expl
             html.push('</span>');
         }
         textDisplay.innerHTML = html.join('');
+        if (suggestionBar) paintSuggestion(currentInput.length);
+    }
+
+    // The word under the caret, spelled out on its own, with the character
+    // to press next picked out of it. Reading a single word is far easier
+    // than finding your place again in a full passage, which is the thing
+    // that actually stops a beginner.
+    function paintSuggestion(caret) {
+        if (finished || caret >= text.length) {
+            suggestionBar.innerHTML = '';
+            return;
+        }
+        // Whitespace is a word boundary, and a run of it belongs to no word.
+        // Sitting on one, the next word is what to show.
+        let start = caret;
+        while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
+        let end = start;
+        while (end < text.length && !/\s/.test(text[end])) end += 1;
+        if (end === start) {
+            let next = caret;
+            while (next < text.length && /\s/.test(text[next])) next += 1;
+            start = next;
+            end = next;
+            while (end < text.length && !/\s/.test(text[end])) end += 1;
+        }
+
+        const word = text.slice(start, end);
+        if (!word) {
+            suggestionBar.innerHTML = '';
+            return;
+        }
+        const parts = [];
+        for (let i = 0; i < word.length; i++) {
+            const at = start + i;
+            const cls = at < caret ? 'suggestion-done' : (at === caret ? 'suggestion-next' : '');
+            parts.push(`<span class="${cls}">${escapeHtml(word[i])}</span>`);
+        }
+        suggestionBar.innerHTML = parts.join('');
     }
 
     let lastKeystrokeAt = null;

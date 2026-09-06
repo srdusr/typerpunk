@@ -1,13 +1,14 @@
 import { STATS_ICON, SETTINGS_ICON, CHEVRON_DOWN_ICON, LEADERBOARD_ICON, STORE_ICON } from './icons.js';
 import { logoLockup } from '../logo.js';
 import { parseCustomContent } from '../customText.js';
+import { collectNotes, looksLikeVault } from '../obsidianVault.js';
 import { escapeHtml } from '../util.js';
 import { getSettings, updateSettings } from '../settings.js';
 import { getProfileStats } from '../profileStats.js';
 import { attachTooltips } from '../tooltip.js';
 import { wordListTiers } from '../wordGenerator.js';
 import { renderTopRail } from '../topRail.js';
-import { renderSiteFooter } from '../siteFooter.js';
+import { renderSiteFooter, LINKS } from '../siteFooter.js';
 
 /// Whether this is a development machine. The Dev controls below are shown
 /// only here: on a deployed site they are a way to fake a result.
@@ -15,6 +16,24 @@ function isLocalDev() {
     const h = window.location.hostname;
     return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.local');
 }
+
+// What the Download panel offers. Neither client ships as a binary yet, so
+// each entry is the command that builds it - which is the honest thing to
+// put behind a Download button when there is nothing to fetch.
+const DOWNLOADS = [
+    {
+        name: 'Terminal client',
+        platforms: 'Linux, macOS, BSD',
+        note: 'Builds typerpunk-tui and puts it on your path.',
+        command: 'git clone https://github.com/srdusr/typerpunk\ncd typerpunk && ./install.sh',
+    },
+    {
+        name: 'Desktop app',
+        platforms: 'Linux, macOS, Windows',
+        note: 'Runs the graphical client from a checked-out copy.',
+        command: 'cargo run --package typerpunk-desktop',
+    },
+];
 
 function label(m) {
     if (m === 'random') return 'Random';
@@ -134,6 +153,7 @@ export function renderMainMenu(root, props) {
                 </div>
 
                 <div class="start-caption sp-caption">${escapeHtml(label(currentMode))}${rulesSummary ? ` &middot; ${escapeHtml(rulesSummary)}` : ''}</div>
+                <button class="menu-button small quiet menu-download" data-action="open-download" data-tooltip="Get the terminal client or the desktop app.">Download</button>
                 ${isCustom && customText && customText.timed ? `<button class="menu-button" data-action="start-passive">Passive Mode</button>` : ''}
                 ${isCustom && customText ? `<button class="menu-button" data-action="clear-custom">Clear Custom Text</button>` : ''}
             </div>
@@ -164,6 +184,7 @@ export function renderMainMenu(root, props) {
                     <button class="menu-button small quiet" data-action="toggle-live-stats" data-tooltip="Show WPM/ACC while you type, or only reveal them on the end screen.">Live Stats: ${settings.hideLiveStats ? 'Off' : 'On'}</button>
                     <button class="menu-button small quiet" data-action="toggle-caret-blink" data-tooltip="Make the current-character caret blink, or keep it solid.">Blink Caret: ${settings.caretBlink ? 'On' : 'Off'}</button>
                     <button class="menu-button small quiet" data-action="toggle-blind-mode" data-tooltip="Hide correct/incorrect coloring while typing - only revealed on the end screen.">Blind Mode: ${settings.blindMode ? 'On' : 'Off'}</button>
+                    <button class="menu-button small quiet" data-action="toggle-suggestions" data-tooltip="Show the word you are on and the next character to press, under the passage.">Suggestions: ${settings.suggestions ? 'On' : 'Off'}</button>
                 </div>
                 </div>
                 </div>
@@ -173,9 +194,29 @@ export function renderMainMenu(root, props) {
                 <button class="menu-button small quiet" data-action="close-settings">Close</button>
             </div>
 
+            <div class="download-panel" hidden>
+                <div class="panel-title">Download</div>
+                <div class="custom-hint">TyperPunk also runs outside the browser. Both clients are built from source, so you need Rust and Node.js first. There are no prebuilt binaries yet.</div>
+                ${DOWNLOADS.map(d => `
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">${escapeHtml(d.name)}</span>
+                        <span class="download-item-platforms">${escapeHtml(d.platforms)}</span>
+                    </div>
+                    <div class="download-item-note">${escapeHtml(d.note)}</div>
+                    <pre class="download-command">${escapeHtml(d.command)}</pre>
+                    <button class="menu-button small" data-action="copy-command" data-command="${escapeHtml(d.command)}" data-tooltip="Copy this to the clipboard.">Copy command</button>
+                </div>
+                `).join('')}
+                <div class="custom-panel-row">
+                    <a class="menu-button small quiet" href="${LINKS.github}" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+                    <button class="menu-button small quiet" data-action="close-download">Close</button>
+                </div>
+            </div>
+
             <div class="custom-panel" hidden>
                 <div class="panel-title">Custom text</div>
-                <div class="custom-hint">Typed in the order you give it, not shuffled. Notes, code, subtitles (.srt, .vtt) and lyrics (.lrc) all work. Long documents are split into segments and keep your place between visits.</div>
+                <div class="custom-hint">Typed in the order you give it, not shuffled. Notes, code, subtitles (.srt, .vtt) and lyrics (.lrc) all work, and Choose vault opens an Obsidian vault to pick a note from. Long documents are split into segments and keep your place between visits.</div>
                 <textarea class="custom-textarea" placeholder="Paste here, or drop a file anywhere in this box"></textarea>
                 <div class="custom-stats" hidden></div>
                 <div class="custom-panel-row">
@@ -184,6 +225,17 @@ export function renderMainMenu(root, props) {
                         <input type="file" class="custom-file-input" accept=".txt,.md,.srt,.vtt,.lrc,.rs,.js,.ts,.jsx,.tsx,.py,.c,.h,.cpp,.hpp,.go,.java,.cs,.sh" hidden />
                     </label>
                     <span class="custom-file-name"></span>
+                </div>
+                <div class="custom-panel-row">
+                    <label class="menu-button small file-label" data-tooltip="Open an Obsidian vault, or any folder of markdown notes, and pick a note to type. The files are read here on your device and nothing is uploaded.">
+                        Choose vault
+                        <input type="file" class="custom-vault-input" webkitdirectory directory multiple hidden />
+                    </label>
+                    <span class="custom-vault-name"></span>
+                </div>
+                <div class="custom-vault" hidden>
+                    <input type="text" class="custom-vault-filter" placeholder="Filter notes" />
+                    <div class="custom-vault-notes"></div>
                 </div>
                 ${documents && documents.length ? `
                 <div class="custom-library">
@@ -457,6 +509,12 @@ export function renderMainMenu(root, props) {
         updateSettings({ blindMode: next });
         blindModeBtn.textContent = `Blind Mode: ${next ? 'On' : 'Off'}`;
     });
+    const suggestionsBtn = root.querySelector('[data-action="toggle-suggestions"]');
+    suggestionsBtn.addEventListener('click', () => {
+        const next = !getSettings().suggestions;
+        updateSettings({ suggestions: next });
+        suggestionsBtn.textContent = `Suggestions: ${next ? 'On' : 'Off'}`;
+    });
 
     root.querySelector('[data-action="simulate-test"]')?.addEventListener('click', onSimulateTest);
 
@@ -468,6 +526,30 @@ export function renderMainMenu(root, props) {
 
     const closeBtn = root.querySelector('[data-action="close-custom"]');
     closeBtn.addEventListener('click', () => { panel.hidden = true; });
+
+    // Download. Only one panel is open at a time: two stacked panels in the
+    // middle of the menu read as one broken panel.
+    const downloadPanel = root.querySelector('.download-panel');
+    root.querySelector('[data-action="open-download"]').addEventListener('click', () => {
+        panel.hidden = true;
+        downloadPanel.hidden = !downloadPanel.hidden;
+    });
+    root.querySelector('[data-action="close-download"]').addEventListener('click', () => {
+        downloadPanel.hidden = true;
+    });
+    for (const button of downloadPanel.querySelectorAll('[data-action="copy-command"]')) {
+        button.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(button.dataset.command);
+                button.textContent = 'Copied';
+            } catch {
+                // Clipboard access can be refused. The command is on screen
+                // above the button either way, so say so and stop there.
+                button.textContent = 'Copy failed';
+            }
+            setTimeout(() => { button.textContent = 'Copy command'; }, 1800);
+        });
+    }
 
     const fileInput = root.querySelector('.custom-file-input');
     const fileNameLabel = root.querySelector('.custom-file-name');
@@ -499,6 +581,78 @@ export function renderMainMenu(root, props) {
     }
 
     fileInput.addEventListener('change', () => setPickedFile(fileInput.files[0]));
+
+    // An Obsidian vault is a folder of markdown files, so the folder picker
+    // reads one directly. Picking a note loads it in one action, the same way
+    // picking a mode starts it and opening a stored document starts it.
+    const vaultInput = root.querySelector('.custom-vault-input');
+    const vaultNameLabel = root.querySelector('.custom-vault-name');
+    const vaultBox = root.querySelector('.custom-vault');
+    const vaultFilter = root.querySelector('.custom-vault-filter');
+    const vaultNotes = root.querySelector('.custom-vault-notes');
+    let notes = [];
+
+    // A vault is one person's whole set of notes, so the list can be long.
+    // Only the first page of matches is drawn; the filter reaches the rest.
+    const VAULT_PAGE = 60;
+
+    function paintNotes() {
+        const needle = vaultFilter.value.trim().toLowerCase();
+        const matches = needle
+            ? notes.filter(n => n.path.toLowerCase().includes(needle))
+            : notes;
+        const shown = matches.slice(0, VAULT_PAGE);
+        vaultNotes.innerHTML = shown.map((n, i) => `
+            <button class="custom-vault-note" data-note="${i}">
+                <span class="custom-vault-note-name">${escapeHtml(n.name)}</span>
+                ${n.folder ? `<span class="custom-vault-note-folder">${escapeHtml(n.folder)}</span>` : ''}
+            </button>
+        `).join('') + (matches.length > shown.length
+            ? `<div class="settings-hint">${matches.length - shown.length} more - type to narrow the list</div>`
+            : (matches.length === 0 ? '<div class="settings-hint">No note matches that.</div>' : ''));
+        for (const button of vaultNotes.querySelectorAll('.custom-vault-note')) {
+            button.addEventListener('click', () => openNote(shown[Number(button.dataset.note)]));
+        }
+    }
+
+    async function openNote(note) {
+        if (!note) return;
+        errorBox.textContent = '';
+        try {
+            const raw = await note.file.text();
+            const { chunks, language, timed, markdown } = parseCustomContent(raw, note.name + '.md');
+            if (chunks.length === 0) {
+                errorBox.textContent = 'That note has no typeable text in it.';
+                return;
+            }
+            onLoadCustom({ name: note.name, chunks, language, timed, markdown, raw });
+        } catch (err) {
+            console.error('Failed to read vault note:', err);
+            errorBox.textContent = 'Failed to read that note.';
+        }
+    }
+
+    vaultInput.addEventListener('change', () => {
+        errorBox.textContent = '';
+        const files = vaultInput.files || [];
+        notes = collectNotes(files);
+        if (notes.length === 0) {
+            vaultBox.hidden = true;
+            vaultNameLabel.textContent = '';
+            errorBox.textContent = 'No markdown notes in that folder.';
+            return;
+        }
+        // The vault's own name is the first segment of every path in it.
+        const vaultName = (files[0].webkitRelativePath || '').split('/')[0] || 'Folder';
+        vaultNameLabel.textContent = looksLikeVault(files)
+            ? `${vaultName} - ${notes.length} notes`
+            : `${vaultName} - ${notes.length} notes (no .obsidian folder)`;
+        vaultFilter.value = '';
+        vaultBox.hidden = false;
+        paintNotes();
+    });
+
+    vaultFilter.addEventListener('input', paintNotes);
     textarea.addEventListener('input', () => {
         if (pickedFile) setPickedFile(null);
         else refreshCustomStats();

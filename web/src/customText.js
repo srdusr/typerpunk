@@ -160,8 +160,22 @@ function parseLrc(raw) {
 // `strip` removes the decoration and keeps the prose, which is the mode for
 // studying what the notes say. Left off, the file is typed exactly as
 // written, which is the mode for learning the syntax.
+//
+// Obsidian's own additions to markdown are handled here too, because a vault
+// note is a markdown file and arrives through this same path.
 export function chunkMarkdown(raw, { strip = true } = {}) {
-    const normalized = raw.replace(/\r\n/g, '\n').trim();
+    let normalized = raw.replace(/\r\n/g, '\n').trim();
+    if (!normalized) return [];
+
+    // YAML frontmatter and Obsidian comments go in both modes, not just the
+    // stripped one. Frontmatter is the note's metadata - tags, aliases, dates
+    // - and a comment is text the author marked as not part of the note.
+    // Neither is the note, so neither is worth typing even when the point is
+    // to type the file exactly as written.
+    normalized = normalized
+        .replace(/^---\n[\s\S]*?\n---\s*\n/, '')
+        .replace(/%%[\s\S]*?%%/g, '')
+        .trim();
     if (!normalized) return [];
 
     // Fenced code blocks are extracted whole and never stripped: their
@@ -192,15 +206,35 @@ export function chunkMarkdown(raw, { strip = true } = {}) {
             if (!text) continue;
             if (strip) {
                 text = text
+                    // An embed pulls in another note's content, which is not
+                    // in this file. Retyping the link to it teaches nothing,
+                    // so the whole embed goes rather than leaving its name.
+                    .replace(/!\[\[[^\]]*\]\]/g, '')                // Obsidian embeds
+                    // A wiki link reads as its alias if it has one, and as
+                    // the note's title otherwise. The `#heading` and `^block`
+                    // parts are addresses inside the target note, not words.
+                    .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
+                        (_, target, alias) => alias || target.split(/[#^]/)[0].trim())
+                    .replace(/^\s{0,3}>\s?\[![a-z]+\][-+]?\s*/gim, '')  // callout markers
                     .replace(/^\s{0,3}#{1,6}\s+/gm, '')            // heading markers
                     .replace(/^\s{0,3}>\s?/gm, '')                  // block quotes
                     .replace(/^\s*[-*+]\s+/gm, '')                  // bullet markers
+                    .replace(/^\s*\[[ xX]\]\s+/gm, '')              // task checkboxes
                     .replace(/^\s*\d+[.)]\s+/gm, '')                // ordered list markers
                     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')       // images -> alt text
                     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')        // links -> label
                     .replace(/`([^`]+)`/g, '$1')                    // inline code
+                    .replace(/==([^=]+)==/g, '$1')                  // Obsidian highlights
+                    .replace(/~~(.*?)~~/g, '$1')                    // strikethrough
                     .replace(/(\*\*|__)(.*?)\1/g, '$2')             // bold
                     .replace(/(\*|_)(.*?)\1/g, '$2')                // italics
+                    // A tag standing on its own is filing, not prose. One
+                    // written mid-sentence is left alone: there it is a word.
+                    // The lookahead requires a letter, so an issue number
+                    // written "#12" stays as it is - Obsidian does not treat
+                    // an all-digit tag as a tag either.
+                    .replace(/(^|\s)#(?=[\w/-]*[A-Za-z])[\w/-]+(?=\s|$)/gm, '$1')
+                    .replace(/\s\^[\w-]+$/gm, '')                   // block identifiers
                     .replace(/^\s*([-*_]\s*){3,}$/gm, '')           // horizontal rules
                     .replace(/\|/g, ' ')                            // table pipes
                     .replace(/[ \t]+/g, ' ')
