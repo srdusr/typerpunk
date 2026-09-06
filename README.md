@@ -66,7 +66,7 @@ cargo run --package typerpunk-tui
 | Timed | As many words as you can before the clock runs out |
 | Zen | No timer and no word limit |
 | Practice | Words weighted toward your own weak keys |
-| Custom | Text you import, including markdown notes |
+| Custom | Text you import: a file, pasted text, or a note from an Obsidian vault |
 | Lyrics | The song currently playing on Spotify |
 
 Alongside those are the text packs, listed below.
@@ -149,6 +149,72 @@ cargo run --package typerpunk-server
 Migrations run at startup. Configuration is by environment variable; see
 `crates/server/.env.example` for the full list.
 
+### Editing a migration that has already run
+
+Do not. sqlx stores SHA-384 over each migration file, byte for byte, and
+compares it at startup. Any edit to a file that has already been applied -
+including a comment, a reformat or a change of line endings - stops the
+server:
+
+```
+Error: migration 6 was previously applied but has been modified
+```
+
+A database with no data can be rebuilt. One with real data cannot, so there
+is a recovery path:
+
+```bash
+DATABASE_URL=postgres://... scripts/repair_migration_checksums.sh        # report
+DATABASE_URL=postgres://... scripts/repair_migration_checksums.sh --yes  # write
+```
+
+It writes the current file's checksum over the stored one, for the versions
+where they disagree, in one transaction. It is idempotent.
+
+Two rules for using it:
+
+- Run it **before** starting the new binary. The server applies migrations
+  at startup and exits on the mismatch, so a service restarted first stays
+  down.
+- Use it only when the edit is non-semantic. The script cannot see the file
+  as it was when the migration ran, so it cannot tell a comment change from
+  a schema change. Blessing a checksum after a real SQL change leaves the
+  database silently out of step with the code. Write a new migration
+  instead.
+
+To decide that, find the commit that edited the files and confirm it changed
+nothing but comments:
+
+```bash
+git show <commit> --unified=0 --format= -- crates/server/migrations/ \
+  | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' \
+  | awk '{l=substr($0,2); gsub(/^[ \t]+/,"",l); if (l !~ /^-/ && l != "") bad++} END {print bad+0}'
+```
+
+A count of zero means every changed line was a SQL comment. Then check that
+the script's report lists exactly the versions that commit touched and no
+others. A version in the report that the commit did not touch means
+something else edited an applied migration, and that is the case where the
+deploy stays stopped.
+
+Worked examples, so the shape is clear. Commit `93e52a1` changed all twelve
+of migrations 6 to 17, 160 lines, every one a comment. Three real databases
+came out of that differently:
+
+- The development database had applied migration 6 before the commit and 7
+  to 17 after it, from the already-corrected files. It reported **one**
+  stale checksum.
+- The production database was created 16 minutes after the commit landed,
+  so every migration was applied from corrected files. It reported
+  **zero**, and needed nothing.
+- A database that had applied all twelve before the commit would report
+  **twelve**.
+
+All three are correct. The number to check is never a fixed one: it is
+"exactly the versions that commit touched, given what this database had
+already applied at the time". A version in the report that the commit did
+not touch is the signal to stop.
+
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string |
@@ -160,8 +226,88 @@ Migrations run at startup. Configuration is by environment variable; see
 | `TEXTS_JSON_PATH` | Dataset the race passages come from |
 | `SPOTIFY_CLIENT_ID` | Spotify application ID, for Lyrics mode |
 | `SPOTIFY_CLIENT_SECRET` | Spotify application secret |
+| `SPOTIFY_REDIRECT_URI` | Where Spotify returns the browser; must match the dashboard exactly |
 | `STRIPE_SECRET_KEY` | Stripe API key, for the store |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for the Stripe webhook |
+
+### Typing your own notes
+
+Custom mode takes a file, pasted text, subtitles (`.srt`, `.vtt`) or lyrics
+(`.lrc`). **Choose vault** opens an Obsidian vault, or any folder of markdown,
+and lists the notes in it to pick one.
+
+Everything stays on the device. The files are read in the page and nothing is
+uploaded. `.obsidian`, `.trash` and any other dot-folder are skipped, so vault
+configuration and deleted notes are never offered as something to type.
+
+Obsidian's own syntax is handled rather than typed verbatim. YAML frontmatter
+and `%%comments%%` are dropped, `[[wikilinks]]` become their alias or the note
+name, `![[embeds]]` are removed because the content they refer to is in
+another file, and callout markers, `==highlights==`, task checkboxes,
+standalone `#tags` and `^block-ids` are stripped. A number written `#12` is
+left alone: Obsidian does not treat an all-digit tag as a tag either.
+
+A long note is split into segments and keeps your place between visits, so a
+set of notes can be worked through over several sittings.
+
+### Publishing the web client
+
+```bash
+scripts/publish_web.sh --dest user@host:/var/www/typerpunk.com/site --publish
+```
+
+Add `--rsh` when the host does not answer SSH on port 22. The port below is a placeholder - this file is public, and a deployment's real SSH port does not belong in it:
+
+```bash
+scripts/publish_web.sh --rsh 'ssh -p 2222' \
+  --dest user@host:/var/www/typerpunk.com/site --publish
+```
+
+Use this rather than copying `web/` by hand. The browser does not run the
+JavaScript alone: the typing engine is WebAssembly built from `crates/core`,
+and `/web/wasm` is in `.gitignore`, so it is never committed. A hand copy
+publishes whatever wasm is in that directory - stale on a working copy,
+absent on a clean checkout. Neither fails loudly, and a fix made in Rust is
+simply not there.
+
+The script merges the text packs, builds the wasm, copies it in, refuses if
+the built engine is older than the Rust it came from, and only then
+publishes. Without `--publish` it does rsync's own dry run and writes
+nothing. It never deletes at the destination.
+
+### Lyrics mode (Spotify)
+
+**Lyrics mode is off.** `LYRICS_ENABLED` in `web/src/screens/lyricsScreen.js`
+is `false`, so the screen says it is unfinished instead of offering a
+connection that cannot work. Set it to `true` to turn the real flow back on;
+nothing else has to change.
+
+It is off because of the account, not the code. Spotify's Web API refuses
+every call, `/v1/me` included, with "Active premium subscription required for
+the owner of the app", and it tests the tier of whoever owns the application
+rather than the listener. On a free account the flow gets past the 501 that a
+missing client ID gives you and then returns 403 for every user. Credentials
+do not fix it; only the app owner holding Premium does. Measured against the
+live API, not inferred.
+
+The rest of this section is what to do once that changes.
+
+Lyrics mode types the song you are playing. It needs a Spotify application,
+which is free and takes a few minutes. Without one the endpoints return 501
+and the mode says so rather than failing quietly.
+
+1. Create an app at https://developer.spotify.com/dashboard. Any name.
+2. Copy its Client ID and Client secret into `SPOTIFY_CLIENT_ID` and
+   `SPOTIFY_CLIENT_SECRET`.
+3. Add a Redirect URI to the app. For development that is
+   `http://localhost:8787/api/spotify/callback`. For a deployment it is your
+   own origin with the same path, and `SPOTIFY_REDIRECT_URI` must be set to
+   the identical string. Spotify compares the two character for character.
+4. Restart the server. `/api/spotify/login` stops returning 501.
+
+The app asks Spotify only for what is playing. Lyrics come from lrclib.net,
+which needs no account. Neither call reaches the browser directly: both are
+proxied, so the Content-Security-Policy stays closed to third-party hosts.
 
 ### Store
 
