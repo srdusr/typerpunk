@@ -15,7 +15,16 @@ const HOST = process.env.HOST || '0.0.0.0';
 // The API origin is separate during development, so connect-src has to allow
 // it. In production the reverse proxy makes the API same-origin and
 // API_ORIGIN can be left unset, which drops the extra source.
-const API_ORIGIN = process.env.API_ORIGIN || (PORT === 4173 ? 'http://localhost:8787 ws://localhost:8787' : '');
+// Both hostnames, because src/devApiOrigin.js builds the API URL from
+// location.hostname: open this server on 127.0.0.1 rather than localhost and
+// the page's own policy refused every API call, blaming the CSP rather than
+// the mismatch. Production is unaffected - there the proxy makes the API
+// same-origin and API_ORIGIN is empty.
+const DEV_API_ORIGINS = [
+    'http://localhost:8787', 'ws://localhost:8787',
+    'http://127.0.0.1:8787', 'ws://127.0.0.1:8787',
+].join(' ');
+const API_ORIGIN = process.env.API_ORIGIN || (PORT === 4173 ? DEV_API_ORIGINS : '');
 
 const SECURITY_HEADERS = {
     // No inline script: index.html loads every script from a file so this can
