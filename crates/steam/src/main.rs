@@ -24,7 +24,9 @@ fn main() {
             }),
             ..default()
         }))
-        .insert_resource(ClearColor(Color::srgb(0.02, 0.02, 0.03)))
+        // --background-color from the browser's default theme. It was a very
+        // dark blue-grey here and pure black there.
+        .insert_resource(ClearColor(Color::srgb_u8(0x00, 0x00, 0x00)))
         .init_state::<RaceVisual>()
         .add_plugins(DemoProgressPlugin)
         .add_plugins(MultiplayerPlugin)

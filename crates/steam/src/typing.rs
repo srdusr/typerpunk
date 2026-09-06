@@ -66,10 +66,17 @@ impl Plugin for TypingPlugin {
     }
 }
 
-const CORRECT_COLOR: Color = Color::srgb(0.0, 1.0, 0.62);
-const INCORRECT_COLOR: Color = Color::srgb(1.0, 0.3, 0.3);
-const PENDING_COLOR: Color = Color::srgb(0.5, 0.5, 0.55);
-const CURSOR_COLOR: Color = Color::srgb(1.0, 0.85, 0.2);
+// The same four colours the browser paints a passage with, taken from the
+// default theme's tokens in web/src/styles.css rather than picked by eye:
+// --correct-color, --error-color, --neutral-color and --caret-color. They
+// had drifted - the caret was yellow here and green there, and the red was a
+// different red - so the two clients did not look like the same product.
+// Written as hex bytes so they can be compared against the stylesheet
+// without converting anything.
+const CORRECT_COLOR: Color = Color::srgb_u8(0x00, 0xff, 0x9d);
+const INCORRECT_COLOR: Color = Color::srgb_u8(0xca, 0x47, 0x54);
+const PENDING_COLOR: Color = Color::srgb_u8(0x64, 0x66, 0x69);
+const CURSOR_COLOR: Color = Color::srgb_u8(0x00, 0xff, 0x9d);
 
 fn spawn_typing_overlay(mut commands: Commands) {
     commands.spawn((
