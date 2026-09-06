@@ -7,7 +7,7 @@ use crate::{
     text::Text,
     words::{generate_words, word_count_for_duration},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -23,6 +23,8 @@ pub enum State {
     MultiplayerLobby,
     MultiplayerRace,
     MultiplayerResults,
+    Stats,
+    Settings,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +42,7 @@ pub enum NetworkAction {
     Login { username: String, password: String },
     Register { username: String, password: String },
     FetchLeaderboard { mode: String },
+    FetchStats,
     FetchFriends,
     SendFriendRequest { username: String },
     AcceptFriendRequest { id: String },
@@ -81,6 +84,82 @@ pub struct FriendRow {
     pub friendship_id: String,
     pub username: String,
 }
+
+/// One mode's best result. Mirrors the server's PersonalBest.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PersonalBest {
+    pub mode: String,
+    pub wpm: f64,
+    pub accuracy: f64,
+}
+
+/// What /api/stats/me returns: everything the account has recorded, across
+/// every client that submitted to it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct StatsSummary {
+    pub tests_completed: i64,
+    pub total_time_seconds: f64,
+    pub average_wpm: f64,
+    pub average_accuracy: f64,
+    pub best_wpm: f64,
+    #[serde(default)]
+    pub personal_bests: Vec<PersonalBest>,
+}
+
+/// A running tally kept on this machine, so the Stats screen says something
+/// real when signed out or offline. It is not a substitute for the account's
+/// own history: it counts what was typed here, and nothing else.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LocalStats {
+    pub tests_completed: u64,
+    pub best_wpm: f64,
+    pub total_wpm: f64,
+    pub total_accuracy: f64,
+    pub total_seconds: f64,
+}
+
+impl LocalStats {
+    pub fn average_wpm(&self) -> f64 {
+        if self.tests_completed == 0 { 0.0 } else { self.total_wpm / self.tests_completed as f64 }
+    }
+
+    pub fn average_accuracy(&self) -> f64 {
+        if self.tests_completed == 0 { 0.0 } else { self.total_accuracy / self.tests_completed as f64 }
+    }
+}
+
+/// The settings the TUI can change and remember between runs. Kept as one
+/// struct so the binary saves and restores it in a single step rather than
+/// naming each field twice.
+/// `serde(default)` at struct level, so a prefs file written before a
+/// setting existed still loads and the new one takes its default rather than
+/// the whole file failing to parse.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TuiSettings {
+    pub word_count: usize,
+    pub time_duration: u64,
+    pub words_punctuation: bool,
+    pub words_numbers: bool,
+    pub blind_mode: bool,
+    pub hide_live_stats: bool,
+}
+
+impl Default for TuiSettings {
+    fn default() -> Self {
+        Self {
+            word_count: 25,
+            time_duration: 30,
+            words_punctuation: false,
+            words_numbers: false,
+            blind_mode: false,
+            hide_live_stats: false,
+        }
+    }
+}
+
+/// The rows of the Settings screen, in the order they are drawn.
+pub const SETTINGS_ROWS: usize = 6;
 
 pub struct App {
     pub config: Config,
@@ -149,6 +228,23 @@ pub struct App {
     pub mp_results: Vec<(String, String, f32, u32)>, // (player_id, name, wpm, place)
     pub mp_status: Option<String>,
     pub mp_finish_sent: bool,
+
+    // Stats and Settings. The account's own history comes from the server;
+    // local_stats is what this machine has typed, which is the half that
+    // still works signed out.
+    pub stats_summary: Option<StatsSummary>,
+    pub local_stats: LocalStats,
+    /// Hides the correct/incorrect colouring while typing, the same as the
+    /// browser's Blind Mode. Accuracy is still counted underneath.
+    pub blind_mode: bool,
+    /// Hides WPM and ACC while typing. TIME stays, which is what the
+    /// browser does too.
+    pub hide_live_stats: bool,
+    pub settings_selected: usize,
+    /// Set when a setting changes or a test is recorded, and cleared by the
+    /// binary once it has written the prefs file. Core does no file I/O of
+    /// its own - it also compiles to wasm, where there is no file to write.
+    pub prefs_dirty: bool,
 }
 
 impl App {
@@ -239,6 +335,12 @@ impl App {
             mp_results: Vec::new(),
             mp_status: None,
             mp_finish_sent: false,
+            stats_summary: None,
+            local_stats: LocalStats::default(),
+            blind_mode: false,
+            hide_live_stats: false,
+            settings_selected: 0,
+            prefs_dirty: false,
         })
     }
 
@@ -386,15 +488,20 @@ impl App {
             while word_start > 0 && !chars[word_start - 1].is_whitespace() {
                 word_start -= 1;
             }
-            if word_start < self.input.len() {
+            // chars.len(), not self.input.len(): word_start is a character
+            // index and String::len() is bytes, so a passage with a
+            // multi-byte character compared the two against each other.
+            if word_start < chars.len() {
                 self.input = chars[..word_start].iter().collect();
                 self.update_stats();
             }
             return;
         }
 
-        // Deleting one character. Only allow crossing into previous word if there are errors before.
-        let target_pos = self.input.len().saturating_sub(1);
+        // Deleting one character. Only allow crossing into previous word if
+        // there are errors before. Counted in characters, because
+        // get_current_word_start below is a character index.
+        let target_pos = self.input.chars().count().saturating_sub(1);
         let current_word_start = self.get_current_word_start();
         if target_pos < current_word_start {
             if !self.has_errors_before_position(current_text, current_word_start) {
@@ -406,6 +513,24 @@ impl App {
         self.update_stats();
     }
 
+    /// Where the region the typist may still edit begins.
+    ///
+    /// Trailing whitespace counts as part of it. Without that, a space that
+    /// has just been typed sits outside the editable region and cannot be
+    /// deleted by any key: the word before it is finished and correct, so
+    /// the rule protects it, and the "current word" is empty. Typing two
+    /// spaces made the inconsistency visible - the second was deletable and
+    /// the first was not. Kept in step with Game::get_current_word_start,
+    /// which the web client uses for the same rule.
+
+    /// Where plain Backspace may still reach back to.
+    ///
+    /// Typing the space after a word is what commits it: from that point the
+    /// position sits before this boundary and Backspace refuses, which is
+    /// the rule that stops a correct word being re-edited. That also makes
+    /// the space itself undeletable, which looks like an oversight and is
+    /// not - it is the wall the rule is built on. Ctrl+Backspace does not
+    /// consult this at all; it is the word key and deletes regardless.
     fn get_current_word_start(&self) -> usize {
         let mut word_start = 0;
         let mut in_word = false;
@@ -420,13 +545,16 @@ impl App {
         word_start
     }
 
+    /// Whether anything typed before `position` (a character index) does not
+    /// match the passage. zip() already stops at the shorter of the two, so
+    /// no length needs computing - the byte length that used to be taken
+    /// here truncated the comparison on any multi-byte passage.
     fn has_errors_before_position(&self, text: &str, position: usize) -> bool {
-        let compare_len = self.input.len().min(text.len());
-        for (i, (ic, tc)) in self.input.chars().zip(text.chars()).take(compare_len).enumerate() {
-            if i >= position { break; }
-            if ic != tc { return true; }
-        }
-        false
+        self.input
+            .chars()
+            .zip(text.chars())
+            .take(position)
+            .any(|(ic, tc)| ic != tc)
     }
 
     pub fn new_with_config(config: Config) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
@@ -509,6 +637,12 @@ impl App {
             mp_results: Vec::new(),
             mp_status: None,
             mp_finish_sent: false,
+            stats_summary: None,
+            local_stats: LocalStats::default(),
+            blind_mode: false,
+            hide_live_stats: false,
+            settings_selected: 0,
+            prefs_dirty: false,
         })
     }
 
@@ -548,6 +682,79 @@ impl App {
         let len = Self::TIME_DURATIONS.len();
         let next = if forward { (pos + 1) % len } else { (pos + len - 1) % len };
         self.time_duration = Self::TIME_DURATIONS[next];
+    }
+
+    /// Moves the highlighted setting one step. Everything here is a small
+    /// closed list or a switch, so left and right are enough - there is no
+    /// value worth typing a number for.
+    fn adjust_setting(&mut self, forward: bool) {
+        match self.settings_selected {
+            0 => self.cycle_word_count(forward),
+            1 => self.cycle_time_duration(forward),
+            2 => self.words_punctuation = !self.words_punctuation,
+            3 => self.words_numbers = !self.words_numbers,
+            4 => self.blind_mode = !self.blind_mode,
+            5 => self.hide_live_stats = !self.hide_live_stats,
+            _ => return,
+        }
+        self.prefs_dirty = true;
+    }
+
+    /// The settings this machine remembers, for the binary to write out.
+    pub fn tui_settings(&self) -> TuiSettings {
+        TuiSettings {
+            word_count: self.word_count,
+            time_duration: self.time_duration,
+            words_punctuation: self.words_punctuation,
+            words_numbers: self.words_numbers,
+            blind_mode: self.blind_mode,
+            hide_live_stats: self.hide_live_stats,
+        }
+    }
+
+    /// Restores them at startup, before the first frame is drawn.
+    pub fn apply_tui_settings(&mut self, settings: TuiSettings) {
+        // Guarded against a hand-edited or out-of-date config file: a word
+        // count that is not on the list would make the Settings screen's
+        // left/right jump somewhere arbitrary on the first press.
+        if Self::WORD_COUNTS.contains(&settings.word_count) {
+            self.word_count = settings.word_count;
+        }
+        if Self::TIME_DURATIONS.contains(&settings.time_duration) {
+            self.time_duration = settings.time_duration;
+        }
+        self.words_punctuation = settings.words_punctuation;
+        self.words_numbers = settings.words_numbers;
+        self.blind_mode = settings.blind_mode;
+        self.hide_live_stats = settings.hide_live_stats;
+    }
+
+    pub fn set_local_stats(&mut self, stats: LocalStats) {
+        self.local_stats = stats;
+    }
+
+    pub fn set_stats_summary(&mut self, summary: StatsSummary) {
+        self.stats_summary = Some(summary);
+        self.net_busy = false;
+    }
+
+    /// Folds a finished test into the local tally. Called once per test, at
+    /// the point the end screen is reached - both ways of reaching it.
+    fn record_finished_test(&mut self) {
+        let wpm = self.stats.wpm();
+        // A test abandoned at the first character is not a result. Recording
+        // it would drag the average down for no reason.
+        if !wpm.is_finite() || wpm <= 0.0 {
+            return;
+        }
+        self.local_stats.tests_completed += 1;
+        self.local_stats.total_wpm += wpm;
+        self.local_stats.total_accuracy += self.stats.accuracy();
+        self.local_stats.total_seconds += self.stats.elapsed_time().as_secs_f64();
+        if wpm > self.local_stats.best_wpm {
+            self.local_stats.best_wpm = wpm;
+        }
+        self.prefs_dirty = true;
     }
 
     fn pick_random_index(&self) -> usize {
@@ -778,6 +985,21 @@ impl App {
                     crossterm::event::KeyCode::Char('m') | crossterm::event::KeyCode::Char('M') => {
                         self.reset_multiplayer();
                         self.state = State::MultiplayerLobby;
+                    }
+                    crossterm::event::KeyCode::Char('s') | crossterm::event::KeyCode::Char('S') => {
+                        self.net_status = None;
+                        self.state = State::Stats;
+                        // The account's own history needs the server. The
+                        // local tally beside it does not, so the screen is
+                        // worth opening either way.
+                        if self.logged_in_username.is_some() {
+                            self.net_busy = true;
+                            self.pending_network_action = Some(NetworkAction::FetchStats);
+                        }
+                    }
+                    crossterm::event::KeyCode::Char('o') | crossterm::event::KeyCode::Char('O') => {
+                        self.settings_selected = 0;
+                        self.state = State::Settings;
                     }
                     crossterm::event::KeyCode::Left => self.cycle_mode(false),
                     crossterm::event::KeyCode::Right => self.cycle_mode(true),
@@ -1097,12 +1319,44 @@ impl App {
                 }
                 _ => {}
             },
+            State::Stats => match key.code {
+                crossterm::event::KeyCode::Char('r') | crossterm::event::KeyCode::Char('R')
+                    if self.logged_in_username.is_some() && !self.net_busy =>
+                {
+                    self.net_status = None;
+                    self.net_busy = true;
+                    self.pending_network_action = Some(NetworkAction::FetchStats);
+                }
+                crossterm::event::KeyCode::Esc | crossterm::event::KeyCode::Enter => {
+                    self.state = State::MainMenu;
+                }
+                _ => {}
+            },
+            State::Settings => match key.code {
+                crossterm::event::KeyCode::Up => {
+                    self.settings_selected =
+                        (self.settings_selected + SETTINGS_ROWS - 1) % SETTINGS_ROWS;
+                }
+                crossterm::event::KeyCode::Down => {
+                    self.settings_selected = (self.settings_selected + 1) % SETTINGS_ROWS;
+                }
+                crossterm::event::KeyCode::Left => self.adjust_setting(false),
+                crossterm::event::KeyCode::Right => self.adjust_setting(true),
+                // Enter toggles the row it is on, which is what a two-state
+                // row wants and what Right already does for the others.
+                crossterm::event::KeyCode::Enter => self.adjust_setting(true),
+                crossterm::event::KeyCode::Esc => {
+                    self.state = State::MainMenu;
+                }
+                _ => {}
+            },
         }
 
         // Check if the current text is finished
         if self.state == State::TypingGame && self.is_finished() {
             self.state = State::EndScreen;
             self.stats.stop();
+            self.record_finished_test();
         }
         // Multiplayer doesn't jump to a results screen the instant typing
         // finishes - the tui binary's main loop notices is_finished() here,
@@ -1177,7 +1431,8 @@ impl App {
                 self.state = State::MainMenu;
                 self.reset();
             }
-            State::CustomTextPrompt | State::PassiveMode | State::Login | State::Leaderboard | State::Friends => {
+            State::CustomTextPrompt | State::PassiveMode | State::Login | State::Leaderboard
+            | State::Friends | State::Stats | State::Settings => {
                 self.state = State::MainMenu;
             }
             State::MultiplayerLobby | State::MultiplayerRace | State::MultiplayerResults => {
@@ -1213,6 +1468,7 @@ impl App {
             {
                 self.state = State::EndScreen;
                 self.stats.stop();
+                self.record_finished_test();
             }
             // Sample WPM once per elapsed second to build a compact sparkline
             let secs = self.stats.elapsed_time().as_secs() as usize;

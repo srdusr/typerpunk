@@ -1,4 +1,4 @@
-use crate::auth::{current_user, format_timestamp};
+use crate::auth::{current_user, current_user_or_token, format_timestamp};
 use crate::error::AppError;
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
@@ -159,8 +159,16 @@ async fn fetch_stats_summary(state: &AppState, user_id: &str) -> Result<MyStats,
     })
 }
 
-async fn my_stats(State(state): State<Arc<AppState>>, jar: CookieJar) -> Result<impl IntoResponse, AppError> {
-    let user = current_user(&state.db, &jar).await.ok_or(AppError::Unauthorized)?;
+/// Accepts a personal-access token as well as a session cookie: the terminal
+/// client reads its own Stats screen from here, and it has no cookie jar.
+async fn my_stats(
+    State(state): State<Arc<AppState>>,
+    jar: CookieJar,
+    headers: axum::http::HeaderMap,
+) -> Result<impl IntoResponse, AppError> {
+    let user = current_user_or_token(&state.db, &jar, &headers)
+        .await
+        .ok_or(AppError::Unauthorized)?;
     Ok(Json(fetch_stats_summary(&state, &user.id).await?))
 }
 

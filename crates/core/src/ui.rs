@@ -23,6 +23,8 @@ pub fn draw(f: &mut Frame, app: &App) {
         State::MultiplayerLobby => draw_multiplayer_lobby(f, app),
         State::MultiplayerRace => draw_multiplayer_race(f, app),
         State::MultiplayerResults => draw_multiplayer_results(f, app),
+        State::Stats => draw_stats(f, app),
+        State::Settings => draw_settings(f, app),
     }
 }
 
@@ -81,6 +83,7 @@ pub fn draw_main_menu(f: &mut Frame, app: &App) {
     };
     lines.push(Line::from(Span::styled(account_label, Style::default())));
     lines.push(Line::from(Span::styled("Leaderboard: l    Friends: f    Multiplayer: m", Style::default())));
+    lines.push(Line::from(Span::styled("Stats: s    Settings: o", Style::default())));
     lines.push(Line::from(Span::styled("Quit: Esc", Style::default())));
 
     f.render_widget(
@@ -182,6 +185,202 @@ pub fn draw_leaderboard(f: &mut Frame, app: &App) {
         Paragraph::new(lines).alignment(Alignment::Left).block(Block::default()),
         chunks[0],
     );
+}
+
+/// Two halves. The account's history, which needs the server, and the tally
+/// this machine kept, which does not. Both are shown: signed out, the local
+/// half is the whole screen rather than an empty one.
+pub fn draw_stats(f: &mut Frame, app: &App) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .margin(1)
+        .constraints([Constraint::Min(0)])
+        .split(f.size());
+
+    let mut lines: Vec<Line> = vec![
+        Line::from(Span::styled(
+            "STATS",
+            Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::from("")),
+        Line::from(Span::styled("On this machine", Style::default().fg(Color::Cyan))),
+    ];
+
+    let local = &app.local_stats;
+    if local.tests_completed == 0 {
+        lines.push(Line::from(Span::styled(
+            "Nothing typed here yet.",
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{}", "Tests", local.tests_completed),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{:.1} wpm", "Best", local.best_wpm),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{:.1} wpm", "Average", local.average_wpm()),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{:.1}%", "Accuracy", local.average_accuracy()),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{}", "Time typed", format_duration(local.total_seconds)),
+            Style::default(),
+        )));
+    }
+
+    lines.push(Line::from(Span::from("")));
+    lines.push(Line::from(Span::styled("Your account", Style::default().fg(Color::Cyan))));
+
+    if app.logged_in_username.is_none() {
+        lines.push(Line::from(Span::styled(
+            "Sign in from the menu to see the history on your account.",
+            Style::default().fg(Color::DarkGray),
+        )));
+    } else if app.net_busy {
+        lines.push(Line::from(Span::styled("Loading...", Style::default().fg(Color::DarkGray))));
+    } else if let Some(status) = &app.net_status {
+        lines.push(Line::from(Span::styled(status.clone(), Style::default().fg(Color::Red))));
+    } else if let Some(summary) = &app.stats_summary {
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{}", "Tests", summary.tests_completed),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{:.1} wpm", "Best", summary.best_wpm),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{:.1} wpm", "Average", summary.average_wpm),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{:.1}%", "Accuracy", summary.average_accuracy),
+            Style::default(),
+        )));
+        lines.push(Line::from(Span::styled(
+            format!("{:<18}{}", "Time typed", format_duration(summary.total_time_seconds)),
+            Style::default(),
+        )));
+        if !summary.personal_bests.is_empty() {
+            lines.push(Line::from(Span::from("")));
+            lines.push(Line::from(Span::styled("Best per mode", Style::default().fg(Color::Cyan))));
+            for best in &summary.personal_bests {
+                lines.push(Line::from(Span::styled(
+                    format!("{:<18}{:>6.1} wpm  {:>5.1}%", best.mode, best.wpm, best.accuracy),
+                    Style::default(),
+                )));
+            }
+        }
+    } else {
+        lines.push(Line::from(Span::styled(
+            "No results on your account yet.",
+            Style::default().fg(Color::DarkGray),
+        )));
+    }
+
+    lines.push(Line::from(Span::from("")));
+    let hint = if app.logged_in_username.is_some() { "r: refresh    Esc: Back" } else { "Esc: Back" };
+    lines.push(Line::from(Span::styled(hint, Style::default())));
+
+    f.render_widget(
+        Paragraph::new(lines)
+            .alignment(Alignment::Left)
+            .wrap(Wrap { trim: false })
+            .block(Block::default()),
+        chunks[0],
+    );
+}
+
+/// Seconds as something a person reads at a glance. Under an hour there is
+/// no point printing a zero hour count.
+fn format_duration(seconds: f64) -> String {
+    let total = seconds.max(0.0) as u64;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    let secs = total % 60;
+    if hours > 0 {
+        format!("{hours}h {minutes}m")
+    } else if minutes > 0 {
+        format!("{minutes}m {secs}s")
+    } else {
+        format!("{secs}s")
+    }
+}
+
+/// Everything the terminal client remembers between runs. Each row is a
+/// closed list or a switch, so the whole screen is up/down to choose and
+/// left/right to change.
+pub fn draw_settings(f: &mut Frame, app: &App) {
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .margin(1)
+        .constraints([Constraint::Min(0)])
+        .split(f.size());
+
+    let rows: [(&str, String); 6] = [
+        ("Word count", app.word_count.to_string()),
+        ("Time duration", format!("{}s", app.time_duration)),
+        ("Punctuation", on_off(app.words_punctuation)),
+        ("Numbers", on_off(app.words_numbers)),
+        ("Blind mode", on_off(app.blind_mode)),
+        ("Live stats", on_off(!app.hide_live_stats)),
+    ];
+
+    let mut lines: Vec<Line> = vec![
+        Line::from(Span::styled(
+            "SETTINGS",
+            Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::from("")),
+    ];
+
+    for (i, (label, value)) in rows.iter().enumerate() {
+        let selected = i == app.settings_selected;
+        // The marker carries the selection as well as the colour, so the
+        // screen still reads on a terminal with no colour at all.
+        let marker = if selected { ">" } else { " " };
+        let style = if selected {
+            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default()
+        };
+        lines.push(Line::from(Span::styled(
+            format!("{marker} {label:<16}{value}"),
+            style,
+        )));
+    }
+
+    lines.push(Line::from(Span::from("")));
+    lines.push(Line::from(Span::styled(
+        "Word count and time duration apply to the Words and Time modes. Punctuation and numbers apply to generated words. Blind mode hides whether each character was right until the end screen. Live stats off hides WPM and ACC while typing; the clock stays.",
+        Style::default().fg(Color::DarkGray),
+    )));
+    lines.push(Line::from(Span::from("")));
+    lines.push(Line::from(Span::styled(
+        "\u{2191} / \u{2193}: choose    \u{2190} / \u{2192}: change    Esc: Back",
+        Style::default(),
+    )));
+
+    // trim: false keeps the leading space on an unselected row, so the
+    // values stay in one column whichever row the marker is on.
+    f.render_widget(
+        Paragraph::new(lines)
+            .alignment(Alignment::Left)
+            .wrap(Wrap { trim: false })
+            .block(Block::default()),
+        chunks[0],
+    );
+}
+
+fn on_off(value: bool) -> String {
+    if value { "On".to_string() } else { "Off".to_string() }
 }
 
 pub fn draw_friends(f: &mut Frame, app: &App) {
@@ -322,7 +521,13 @@ fn build_colored_text(app: &App) -> Vec<Span<'static>> {
 
     for (i, &c) in text_chars.iter().enumerate().skip(win_start).take(win_end.saturating_sub(win_start)) {
         let style = if i < input_chars.len() {
-            if input_chars[i] == c {
+            if app.blind_mode {
+                // Blind Mode: typed, but no word on whether it was right.
+                // Accuracy is still counted underneath, and the end screen
+                // reveals everything as usual. Plain default rather than a
+                // dimmed colour, which would read as disabled text.
+                Style::default()
+            } else if input_chars[i] == c {
                 Style::default().fg(Color::Green)
             } else {
                 Style::default().fg(Color::Red)
@@ -441,8 +646,13 @@ pub fn draw_typing_game(f: &mut Frame, app: &App) {
     ])
     .alignment(Alignment::Center);
 
-    f.render_widget(wpm_widget, wpm_rect);
-    f.render_widget(acc_widget, acc_rect);
+    // Live Stats off hides WPM and ACC and keeps the clock, which is what
+    // the browser hides too - the clock is how you know a timed test is
+    // running at all.
+    if !app.hide_live_stats {
+        f.render_widget(wpm_widget, wpm_rect);
+        f.render_widget(acc_widget, acc_rect);
+    }
     f.render_widget(time_widget, time_rect);
 }
 

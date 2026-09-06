@@ -45,6 +45,13 @@ fn main() -> Result<(), Box<dyn StdError>> {
         app.restore_session(token, username);
     }
 
+    // Settings and the local tally, restored the same way and for the same
+    // reason: a terminal app that forgets both every launch is not one
+    // anybody configures twice.
+    let prefs = config_file::load_prefs();
+    app.apply_tui_settings(prefs.settings.clone());
+    app.set_local_stats(prefs.stats.clone());
+
     let net_client = NetClient::spawn();
 
     let mut input_handler = InputHandler::new(app);
@@ -84,7 +91,18 @@ fn apply_net_response(app: &mut App, response: NetResponse) {
         NetResponse::Error(message) => app.set_net_error(message),
         NetResponse::Leaderboard(entries) => app.set_leaderboard(entries),
         NetResponse::Friends { list, incoming, outgoing } => app.set_friends(list, incoming, outgoing),
+        NetResponse::Stats(summary) => app.set_stats_summary(summary),
     }
+}
+
+/// Writes settings and the local tally back out. Called when a setting
+/// changes and once on the way out, so a run that ends in a crash still
+/// keeps everything up to the last change rather than losing the session.
+fn persist_prefs(app: &App) {
+    config_file::save_prefs(&config_file::PrefsConfig {
+        settings: app.tui_settings(),
+        stats: app.local_stats.clone(),
+    });
 }
 
 // PlayerList arrives every time someone joins/readies/leaves, not just
@@ -179,6 +197,13 @@ fn run_app<B: ratatui::backend::Backend>(
             }
         }
 
+        // A setting changed, or a test just finished. Written now rather
+        // than only on the way out, so a run that ends badly still keeps it.
+        if input_handler.app.prefs_dirty {
+            persist_prefs(&input_handler.app);
+            input_handler.app.prefs_dirty = false;
+        }
+
         terminal.draw(|f| draw(f, &input_handler.app))?;
 
         if event::poll(std::time::Duration::from_millis(0))? {
@@ -204,6 +229,7 @@ fn run_app<B: ratatui::backend::Backend>(
                     }
                 }
                 if input_handler.app.should_exit {
+                    persist_prefs(&input_handler.app);
                     return Ok(());
                 }
             }
@@ -217,6 +243,7 @@ fn run_app<B: ratatui::backend::Backend>(
         last_render = now;
 
         if input_handler.app.should_exit {
+            persist_prefs(&input_handler.app);
             return Ok(());
         }
     }

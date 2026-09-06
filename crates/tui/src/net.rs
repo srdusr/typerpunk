@@ -7,13 +7,14 @@
 use crate::config_file::server_url;
 use serde::Deserialize;
 use std::sync::mpsc;
-use typerpunk_core::app::{FriendRow, LeaderboardRow, NetworkAction};
+use typerpunk_core::app::{FriendRow, LeaderboardRow, NetworkAction, StatsSummary};
 
 pub enum NetResponse {
     LoginOk { username: String, token: Option<String> },
     Error(String),
     Leaderboard(Vec<LeaderboardRow>),
     Friends { list: Vec<FriendRow>, incoming: Vec<FriendRow>, outgoing: Vec<FriendRow> },
+    Stats(StatsSummary),
 }
 
 struct Job {
@@ -102,6 +103,18 @@ async fn run_job(client: &reqwest::Client, base: &str, job: Job) -> NetResponse 
             match client.get(&url).send().await {
                 Ok(resp) if resp.status().is_success() => match resp.json::<Vec<LeaderboardRow>>().await {
                     Ok(rows) => NetResponse::Leaderboard(rows),
+                    Err(err) => NetResponse::Error(format!("bad response: {err}")),
+                },
+                Ok(resp) => NetResponse::Error(error_message(resp).await),
+                Err(err) => NetResponse::Error(format!("network error: {err}")),
+            }
+        }
+        NetworkAction::FetchStats => {
+            let Some(token) = job.token.as_deref() else { return NetResponse::Error("not signed in".to_string()) };
+            let url = format!("{base}/api/stats/me");
+            match client.get(&url).bearer_auth(token).send().await {
+                Ok(resp) if resp.status().is_success() => match resp.json::<StatsSummary>().await {
+                    Ok(summary) => NetResponse::Stats(summary),
                     Err(err) => NetResponse::Error(format!("bad response: {err}")),
                 },
                 Ok(resp) => NetResponse::Error(error_message(resp).await),
