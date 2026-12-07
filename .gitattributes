@@ -10,10 +10,6 @@ crates/tui/** export-ignore
 crates/web/ export-ignore
 crates/web/** export-ignore
 
-# Documentation
-docs/ export-ignore
-docs/** export-ignore
-
 # Web interface
 web/ export-ignore
 web/** export-ignore

@@ -1,8 +1,7 @@
 # TyperPunk web client
 
-Plain HTML, CSS and JavaScript, backed by the shared Rust core compiled to
-WebAssembly. There is no bundler, no build step and no npm dependency tree,
-which removes the supply chain a typical framework setup carries.
+The browser client is written in HTML, CSS, and JavaScript. The shared Rust
+core is compiled to WebAssembly.
 
 ## Requirements
 
@@ -21,7 +20,7 @@ This builds the WebAssembly module, merges the text packs, and serves the app
 on http://localhost:4173.
 
 Accounts, the leaderboard, friends and multiplayer need `typerpunk-server` as
-well. See the root README.
+well. See the [local API setup](../docs/development.md#run-the-api-locally).
 
 ## Layout
 
@@ -41,10 +40,8 @@ serve.mjs        static file server
 
 ## Working on it
 
-There is no build step. Edit a file under `src/` and reload the page.
-
-The one exception is the Rust core: changing `crates/core` or `crates/wasm`
-means running `launch.sh` again to rebuild the WebAssembly module.
+Reload the page after editing files in `src/`. Run `launch.sh` again after
+changing `crates/core` or `crates/wasm` to rebuild the WebAssembly module.
 
 `serve.mjs` sends the Content-Security-Policy. It forbids inline script, so
 new code belongs in a file rather than in a `<script>` block.
