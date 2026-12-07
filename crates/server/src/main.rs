@@ -218,7 +218,15 @@ async fn main() -> anyhow::Result<()> {
         .layer(cors)
         .layer(TraceLayer::new_for_http());
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    // Loopback by default: nginx is the only process that needs to reach
+    // this server, and it proxies from the same machine. Binding 0.0.0.0
+    // only adds exposure if a firewall rule is ever loosened. Set
+    // BIND_ADDR=0.0.0.0 to reach it directly from another machine, e.g.
+    // when testing the API from a phone on the same network.
+    let bind_addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let addr: SocketAddr = format!("{bind_addr}:{port}")
+        .parse()
+        .map_err(|e| anyhow::anyhow!("invalid BIND_ADDR {bind_addr:?}: {e}"))?;
     tracing::info!("typerpunk-server listening on {addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
