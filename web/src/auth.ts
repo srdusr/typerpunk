@@ -7,7 +7,7 @@ import { mergeRemoteBests } from './pb.js';
 // instead of each tracking its own copy.
 let currentUser = null;
 let resolved = false;
-const listeners = new Set();
+const listeners = new Set<(user: typeof currentUser) => void>();
 
 function setUser(user) {
     currentUser = user;

@@ -36,17 +36,6 @@ if ! command -v cargo &> /dev/null; then
     exit 1
 fi
 
-# Try to generate texts.json from packs if node is available (no npm packages required)
-if command -v node &> /dev/null; then
-    if node scripts/merge_packs.js; then
-        print_status "Merged packs into texts.json"
-    else
-        print_warning "merge_packs.js failed; using existing texts.json"
-    fi
-else
-    print_warning "node not found; skipping dataset pack merge. Ensure texts.json exists at repo root."
-fi
-
 # Build the TUI version
 print_status "Building the TUI version..."
 cargo build --release --package typerpunk-tui --features tui

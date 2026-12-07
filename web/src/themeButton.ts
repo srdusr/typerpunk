@@ -29,8 +29,8 @@ export function renderThemeButton(root) {
     root.appendChild(wrap);
     attachTooltips(wrap);
 
-    const button = wrap.querySelector('.theme-toggle');
-    const popover = wrap.querySelector('.theme-gallery-popover');
+    const button = wrap.querySelector<HTMLElement>('.theme-toggle');
+    const popover = wrap.querySelector<HTMLElement>('.theme-gallery-popover');
     const paint = () => { button.innerHTML = themeIcon(getTheme()); };
     paint();
     const unsubscribeTheme = onThemeChange(paint);
@@ -49,10 +49,10 @@ export function renderThemeButton(root) {
         toggleTheme();
     });
 
-    wrap.querySelectorAll('.theme-swatch').forEach(swatch => {
+    wrap.querySelectorAll<HTMLElement>('.theme-swatch').forEach(swatch => {
         swatch.addEventListener('click', () => {
             setTheme(swatch.dataset.themeId);
-            wrap.querySelectorAll('.theme-swatch').forEach(b => b.classList.toggle('active', b === swatch));
+            wrap.querySelectorAll<HTMLElement>('.theme-swatch').forEach(b => b.classList.toggle('active', b === swatch));
             popover.hidden = true;
         });
     });

@@ -85,7 +85,7 @@ export function renderMultiplayerScreen(root, { onBack, onFinish, onShowStats, o
         connection = null;
     }
 
-    function renderLanding(landingError) {
+    function renderLanding(landingError?: string) {
         teardownInner();
         let deviceFilter = 'everyone';
         root.innerHTML = `
@@ -316,7 +316,7 @@ export function renderMultiplayerScreen(root, { onBack, onFinish, onShowStats, o
         // filling in after your own race is over rather than freezing on
         // whoever happened to be done at that instant.
         const results = new Map();
-        const standingsListeners = new Set();
+        const standingsListeners = new Set<(snapshot: ReturnType<typeof buildStandings>) => void>();
         function buildStandings() {
             const colors = racerColors(players, myId);
             return players.map(p => {

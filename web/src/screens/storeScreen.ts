@@ -49,7 +49,7 @@ export function renderStoreScreen(root, { onBack, onShowStats, onShowPlaceholder
     /// The buy control for a card. Offline it is an inert label: sending
     /// someone to the account screen would be sending them to another screen
     /// that needs the server they have not got.
-    function buyControl(action, id, label, extraClass) {
+    function buyControl(action: string, id: string, label: string, extraClass?: string) {
         if (offline) {
             return `<span class="store-soon" data-tooltip="The shop opens when accounts do">Soon</span>`;
         }
@@ -219,7 +219,7 @@ export function renderStoreScreen(root, { onBack, onShowStats, onShowPlaceholder
     /// Starts a checkout and follows the redirect the server returns. A server
     /// with no processor keys answers 501, which is reported rather than
     /// leaving the button looking broken.
-    async function startCheckout(path, errorEl, body) {
+    async function startCheckout(path: string, errorEl: HTMLElement, body?: unknown) {
         try {
             const data = await api.post(path, body);
             if (data && data.url) window.location.assign(data.url);
@@ -315,11 +315,11 @@ export function renderStoreScreen(root, { onBack, onShowStats, onShowPlaceholder
     /// be reached, so the store shows what is in it rather than a heading over
     /// an empty page, which reads as a fault rather than as a shop.
     ///
-    /// Regenerate with `node scripts/export_store.js` after changing prices or
+    /// Regenerate with `scripts/export_store.ts` after changing prices or
     /// adding items. The same arrangement as the text packs: bundled here,
     /// served from the database, and the served copy wins.
     async function loadBundledCatalog() {
-        const res = await fetch(new URL('../data/store.json', import.meta.url), { cache: 'no-cache' });
+        const res = await fetch('/src/data/store.json', { cache: 'no-cache' });
         if (!res.ok) throw new Error(`store.json ${res.status}`);
         return res.json();
     }

@@ -87,7 +87,14 @@ function capitalize(word) {
 // time-based practice instead of a memorized quote. `numbers` occasionally
 // swaps a word for a random number; `punctuation` breaks the stream into
 // capitalized, comma- and period-punctuated "sentences".
-export function generateWordStream(count, options = {}) {
+interface WordOptions {
+    punctuation?: boolean;
+    numbers?: boolean;
+    tier?: string;
+    language?: string;
+}
+
+export function generateWordStream(count: number, options: WordOptions = {}) {
     const { punctuation = false, numbers = false, tier = 'common', language = 'en' } = options;
     const words = [];
     let sinceComma = 0;
@@ -142,7 +149,7 @@ function pickWeighted(pool, weakSet) {
 // Falls back to a plain generateWordStream when there isn't enough data
 // yet to know what's actually hard for this person (a brand-new install,
 // or someone who hasn't typed enough for MIN_SAMPLES to kick in).
-export function generateWeakKeyStream(count, weakChars, options = {}) {
+export function generateWeakKeyStream(count: number, weakChars: string[], options: WordOptions = {}) {
     if (!weakChars || weakChars.length === 0) return generateWordStream(count, options);
     const { punctuation = false, numbers = false } = options;
     const weakSet = new Set(weakChars.map(c => c.toLowerCase()));

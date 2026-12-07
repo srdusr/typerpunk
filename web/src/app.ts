@@ -12,7 +12,8 @@ import { renderLyricsScreen } from './screens/lyricsScreen.js';
 import { renderPublicProfileScreen } from './screens/publicProfileScreen.js';
 import { renderStoreScreen } from './screens/storeScreen.js';
 import { renderContributeScreen } from './screens/contributeScreen.js';
-import { createGame, freeGame } from './game.js';
+import { parseCustomContent } from './customText.js';
+import { createGame, freeGame, type Passage } from './game.js';
 import { api } from './api.js';
 import { saveDocument, setPosition, getDocument, listDocuments, removeDocument } from './customLibrary.js';
 import { getSettings } from './settings.js';
@@ -89,7 +90,7 @@ function chainShortItems(pool) {
     };
 }
 
-export function startApp(root, localTexts) {
+export function startApp(root: HTMLElement, localTexts: Passage[]) {
     let allTexts = localTexts;
     let categories = uniqueCategories(localTexts);
     let selectedCategory = localStorage.getItem('typerpunk:last_mode') || 'time';
@@ -154,7 +155,7 @@ export function startApp(root, localTexts) {
         if (e.key !== 'Escape') return;
         // Let an open popover close itself first - one Escape should not both
         // dismiss a menu and navigate away from the screen behind it.
-        const openPopover = document.querySelector(
+        const openPopover = document.querySelector<HTMLElement>(
             '.mode-popover:not([hidden]), .rail-settings-panel:not([hidden]), .settings-panel:not([hidden]), '
             + '.custom-panel:not([hidden]), .lang-popover:not([hidden]), .theme-gallery-popover:not([hidden])');
         if (openPopover) {
@@ -437,7 +438,6 @@ export function startApp(root, localTexts) {
             onShowFriends: showFriends,
             onShowMultiplayer: showMultiplayer,
             onShowStore: showStore,
-            onShowPrivacy: showPrivacy,
         });
     }
 

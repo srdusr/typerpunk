@@ -12,7 +12,17 @@ import { getSettings, updateSettings } from './settings.js';
 // carrying a count of friends online - lives in the top-right rail beside
 // the language and theme controls (see topRail.js). The top-left is the
 // wordmark's alone.
-export function renderCornerRail(root, { onShowStats, onShowPlaceholder, onShowLeaderboard, onShowStore }) {
+interface CornerRailOptions {
+    onShowStats?: () => void;
+    onShowPlaceholder?: (title: string, description: string) => void;
+    onShowLeaderboard?: () => void;
+    onShowStore?: () => void;
+    onShowAccount?: () => void;
+    onShowFriends?: () => void;
+    onShowMultiplayer?: () => void;
+}
+
+export function renderCornerRail(root: HTMLElement, { onShowStats, onShowPlaceholder, onShowLeaderboard, onShowStore }: CornerRailOptions) {
     const settings = getSettings();
     const left = document.createElement('div');
     left.className = 'corner-rail-left';
@@ -44,37 +54,37 @@ export function renderCornerRail(root, { onShowStats, onShowPlaceholder, onShowL
     attachTooltips(left);
     attachTooltips(right);
 
-    const statsBtn = right.querySelector('[data-action="rail-stats"]');
+    const statsBtn = right.querySelector<HTMLElement>('[data-action="rail-stats"]');
     if (statsBtn) statsBtn.addEventListener('click', onShowStats);
 
-    const settingsGroup = left.querySelector('.rail-settings-group');
-    const settingsPanel = left.querySelector('.rail-settings-panel');
-    left.querySelector('[data-action="rail-settings"]').addEventListener('click', e => {
+    const settingsGroup = left.querySelector<HTMLElement>('.rail-settings-group');
+    const settingsPanel = left.querySelector<HTMLElement>('.rail-settings-panel');
+    left.querySelector<HTMLElement>('[data-action="rail-settings"]').addEventListener('click', e => {
         e.stopPropagation();
         settingsPanel.hidden = !settingsPanel.hidden;
     });
-    const liveStatsBtn = left.querySelector('[data-action="rail-toggle-live-stats"]');
+    const liveStatsBtn = left.querySelector<HTMLElement>('[data-action="rail-toggle-live-stats"]');
     liveStatsBtn.addEventListener('click', () => {
         const next = !getSettings().hideLiveStats;
         updateSettings({ hideLiveStats: next });
         liveStatsBtn.textContent = `Live Stats: ${next ? 'Off' : 'On'}`;
     });
-    const caretBlinkBtn = left.querySelector('[data-action="rail-toggle-caret-blink"]');
+    const caretBlinkBtn = left.querySelector<HTMLElement>('[data-action="rail-toggle-caret-blink"]');
     caretBlinkBtn.addEventListener('click', () => {
         const next = !getSettings().caretBlink;
         updateSettings({ caretBlink: next });
         caretBlinkBtn.textContent = `Blink Caret: ${next ? 'On' : 'Off'}`;
     });
-    const blindModeBtn = left.querySelector('[data-action="rail-toggle-blind-mode"]');
+    const blindModeBtn = left.querySelector<HTMLElement>('[data-action="rail-toggle-blind-mode"]');
     blindModeBtn.addEventListener('click', () => {
         const next = !getSettings().blindMode;
         updateSettings({ blindMode: next });
         blindModeBtn.textContent = `Blind Mode: ${next ? 'On' : 'Off'}`;
     });
 
-    const leaderboardBtn = right.querySelector('[data-action="rail-leaderboard"]');
+    const leaderboardBtn = right.querySelector<HTMLElement>('[data-action="rail-leaderboard"]');
     if (leaderboardBtn) leaderboardBtn.addEventListener('click', onShowLeaderboard);
-    const storeBtn = left.querySelector('[data-action="rail-store"]');
+    const storeBtn = left.querySelector<HTMLElement>('[data-action="rail-store"]');
     if (storeBtn) storeBtn.addEventListener('click', onShowStore);
 
     const handleOutsideClick = e => {

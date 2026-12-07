@@ -1,6 +1,7 @@
 /target/
 /archives/
 /web/wasm/
+/web/dist/
 /crates/wasm/pkg/
 /.deploy/
 /.claude/

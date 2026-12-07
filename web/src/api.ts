@@ -3,16 +3,23 @@
 // backend in that setup); window.TYPERPUNK_API_URL overrides it for local
 // dev or any split frontend/backend hosting, mirroring the existing
 // window.TYPERPUNK_TEXTS_URL override pattern already used for the dataset.
-const BASE_URL = (typeof window !== 'undefined' && window.TYPERPUNK_API_URL) || '';
-
-export class ApiError extends Error {
-    constructor(status, message) {
-        super(message);
-        this.status = status;
+declare global {
+    interface Window {
+        TYPERPUNK_API_URL?: string;
+        TYPERPUNK_TEXTS_URL?: string;
+        webkitAudioContext?: typeof AudioContext;
     }
 }
 
-async function request(method, path, body) {
+const BASE_URL = (typeof window !== 'undefined' && window.TYPERPUNK_API_URL) || '';
+
+export class ApiError extends Error {
+    constructor(readonly status: number, message: string) {
+        super(message);
+    }
+}
+
+async function request(method: string, path: string, body?: unknown) {
     const res = await fetch(`${BASE_URL}${path}`, {
         method,
         credentials: 'include',
@@ -31,7 +38,7 @@ async function request(method, path, body) {
 
 export const api = {
     get: path => request('GET', path),
-    post: (path, body) => request('POST', path, body ?? {}),
+    post: (path: string, body?: unknown) => request('POST', path, body ?? {}),
     delete: path => request('DELETE', path),
 };
 

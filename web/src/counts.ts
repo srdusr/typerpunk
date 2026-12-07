@@ -10,7 +10,7 @@ import { getUser, onAuthChange } from './auth.js';
 const REFRESH_MS = 30000;
 
 let cache = { friends: 0, friendsOnline: 0 };
-const listeners = new Set();
+const listeners = new Set<(counts: ReturnType<typeof getCounts>) => void>();
 let timer = null;
 let inFlight = false;
 

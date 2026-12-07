@@ -11,7 +11,7 @@ import { recordKeystroke } from '../keyStats.js';
 import { getUser } from '../auth.js';
 import { api } from '../api.js';
 
-export function renderTypingGame(root, { game, text, attribution, category, explanation, language, progress, timeLimit, modeKey, zenMode, multiplayer, onFinish, onMainMenu, onRestart, onShowStats, onShowPlaceholder, onShowAccount, onShowLeaderboard, onShowFriends, onShowMultiplayer, onShowStore }) {
+export function renderTypingGame(root, { game, text, attribution, category, explanation = undefined, language = undefined, progress = undefined, timeLimit = undefined, modeKey, zenMode = false, multiplayer = undefined, onFinish, onMainMenu, onRestart, onShowStats, onShowPlaceholder, onShowAccount, onShowLeaderboard, onShowFriends, onShowMultiplayer = undefined, onShowStore = undefined }) {
     const syntaxClasses = language ? highlightClasses(text, language) : null;
     const { hideLiveStats, caretBlink, blindMode, suggestions } = getSettings();
     // Blind Mode hides which characters are right. A bar naming the next

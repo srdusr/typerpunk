@@ -4,7 +4,7 @@ const STORAGE_KEY = 'typerpunk:keystats';
 // identical to a genuinely hard key without this floor.
 const MIN_SAMPLES = 5;
 
-function load() {
+function load(): Record<string, { attempts: number; errors: number; totalLatency: number }> {
     try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
         return raw && typeof raw === 'object' ? raw : {};
@@ -50,6 +50,7 @@ function scoreChars() {
             errors: e.errors,
             errorRate: e.errors / e.attempts,
             avgLatency: e.totalLatency / e.attempts,
+            score: 0,
         }));
     if (scored.length === 0) return [];
 

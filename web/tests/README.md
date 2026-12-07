@@ -12,7 +12,7 @@ can be re-run for regressions.
   playwright && playwright install chromium`, or on Arch,
   `pacman -S python-playwright`).
 - The web app's dev server running on port 4173:
-  `cd web && node serve.mjs`
+  `./web/launch.sh` from the repository root
 - The backend running on port 8787, pointed at a throwaway database (do not
   run tests against a production database):
   `DATABASE_URL="postgres://typerpunk:typerpunk_dev@127.0.0.1/typerpunk_test" \

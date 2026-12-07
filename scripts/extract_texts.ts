@@ -1,44 +1,33 @@
-#!/usr/bin/env node
-/*
-  Extract paragraphs from mirrored sites under similar/ to build a large texts.json.
-  - Scans HTML files in similar/play.typeracer.com, similar/monkeytype.com, etc.
-  - Extracts visible text from common content tags, splits into paragraphs, filters by length.
-  - Deduplicates and shuffles, attaches category from source directory, and attribution as the source path.
-  - Writes to repo-root texts.json for both CLI and Web to use.
-*/
-const fs = require('fs');
-const path = require('path');
-
-const ROOT = path.resolve(__dirname, '..');
-const SIMILAR_DIR = path.join(ROOT, 'similar');
-const OUTPUT = path.join(ROOT, 'texts.json');
+// Import text from local HTML snapshots into a source pack.
+const SIMILAR_DIR = Deno.args[0]?.replace(/\/$/, '') || 'similar';
+const OUTPUT = new URL('../data/packs/imported.json', import.meta.url);
 
 const CONTENT_TAGS = ['p', 'article', 'main', 'section'];
 
-function findHtmlFiles(dir) {
-    const results = [];
+function findHtmlFiles(dir: string): string[] {
+    const results: string[] = [];
     let entries;
     try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
+        entries = [...Deno.readDirSync(dir)].sort((a, b) => a.name.localeCompare(b.name));
     } catch {
         return results;
     }
     for (const entry of entries) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
+        const full = `${dir}/${entry.name}`;
+        if (entry.isDirectory) {
             results.push(...findHtmlFiles(full));
-        } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.html')) {
+        } else if (entry.isFile && entry.name.toLowerCase().endsWith('.html')) {
             results.push(full);
         }
     }
     return results;
 }
 
-function stripBoilerplateTags(html) {
+function stripBoilerplateTags(html: string) {
     return html.replace(/<(script|style|nav|footer|header|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
 }
 
-function decodeEntities(text) {
+function decodeEntities(text: string) {
     return text
         .replace(/&nbsp;/g, ' ')
         .replace(/&amp;/g, '&')
@@ -48,7 +37,7 @@ function decodeEntities(text) {
         .replace(/&#39;/g, "'");
 }
 
-function extractTagText(html, tag) {
+function extractTagText(html: string, tag: string) {
     const regex = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi');
     const out = [];
     let match;
@@ -59,7 +48,7 @@ function extractTagText(html, tag) {
     return out;
 }
 
-function isLikelyVisibleText(text) {
+function isLikelyVisibleText(text: string) {
     const t = text.replace(/\s+/g, ' ').trim();
     if (!t) return false;
     if (t.length < 60) return false; // avoid too-short snippets
@@ -68,7 +57,7 @@ function isLikelyVisibleText(text) {
     return true;
 }
 
-function splitIntoParagraphs(text) {
+function splitIntoParagraphs(text: string) {
     const blocks = text
         .split(/\n\s*\n|\r\n\r\n/)
         .map(s => s.replace(/\s+/g, ' ').trim())
@@ -99,12 +88,12 @@ try {
     const seen = new Set();
 
     for (const file of htmlFiles) {
-        const rel = path.relative(SIMILAR_DIR, file);
-        const parts = rel.split(path.sep);
+        const rel = file.slice(SIMILAR_DIR.length + 1);
+        const parts = rel.split('/');
         const category = parts[0]?.replace(/\W+/g, '').toLowerCase() || 'general';
         const attribution = `similar/${rel}`;
 
-        const html = stripBoilerplateTags(fs.readFileSync(file, 'utf8'));
+        const html = stripBoilerplateTags(Deno.readTextFileSync(file));
         const textBits = [];
         for (const tag of CONTENT_TAGS) {
             for (const text of extractTagText(html, tag)) {
@@ -127,22 +116,14 @@ try {
         }
     }
 
-    // Shuffle
-    for (let i = items.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [items[i], items[j]] = [items[j], items[i]];
+    if (items.length === 0) {
+        console.log('No passages found.');
+    } else {
+        const pack = items.slice(0, 5000);
+        Deno.writeTextFileSync(OUTPUT, JSON.stringify(pack, null, 2) + '\n');
+        console.log(`Wrote ${pack.length} passages to ${OUTPUT}`);
     }
-
-    // If not enough, keep existing texts.json and merge
-    let existing = [];
-    if (fs.existsSync(OUTPUT)) {
-        try { existing = JSON.parse(fs.readFileSync(OUTPUT, 'utf8')); } catch {}
-    }
-    const merged = [...items, ...existing].slice(0, 5000); // cap to 5k entries
-
-    fs.writeFileSync(OUTPUT, JSON.stringify(merged, null, 2));
-    console.log(`Wrote ${merged.length} texts to ${OUTPUT}`);
 } catch (err) {
     console.error('extract_texts failed:', err);
-    process.exit(1);
+    Deno.exit(1);
 }

@@ -9,7 +9,7 @@ import { getUser, onAuthChange } from './auth.js';
 //
 // Before any network goes in, three things have to change together:
 //
-//   1. The Content-Security-Policy in web/serve.mjs forbids third-party
+//   1. The Content-Security-Policy in web/serve.ts forbids third-party
 //      script, frame and image sources. An ad network needs all three, and
 //      relaxing them is the single largest change to this app's security
 //      posture. script-src in particular currently has no third-party source

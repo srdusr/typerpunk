@@ -10,7 +10,7 @@ import { getUser, onAuthChange } from '../auth.js';
 // onShowFriends is accepted but not supplied by app.js for this screen - the
 // top rail's Friends control already points here, so it has nowhere to go.
 // Declared so the shared rail call below resolves.
-export function renderFriendsScreen(root, { onBack, onShowFriends, onShowStats, onShowPlaceholder, onShowAccount, onShowLeaderboard, onShowMultiplayer, onShowStore }) {
+export function renderFriendsScreen(root, { onBack, onShowFriends = undefined, onShowStats, onShowPlaceholder, onShowAccount = undefined, onShowLeaderboard, onShowMultiplayer, onShowStore }) {
     let data = { friends: [], incoming_requests: [], outgoing_requests: [] };
     let loadError = null;
 

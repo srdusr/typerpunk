@@ -29,7 +29,13 @@ function avatarColour(username) {
     return `hsl(${hash % 360} 65% 45%)`;
 }
 
-export function renderTopRail(root, { onShowAccount, onShowFriends, extras = [] } = {}) {
+interface TopRailOptions {
+    onShowAccount?: () => void;
+    onShowFriends?: () => void;
+    extras?: Element[];
+}
+
+export function renderTopRail(root: HTMLElement, { onShowAccount, onShowFriends, extras = [] }: TopRailOptions = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'top-rail';
     root.appendChild(wrap);
@@ -87,20 +93,20 @@ export function renderTopRail(root, { onShowAccount, onShowFriends, extras = [] 
     attachTooltips(wrap);
 
     // Language ------------------------------------------------------------
-    const langPopover = langGroup.querySelector('.lang-popover');
+    const langPopover = langGroup.querySelector<HTMLElement>('.lang-popover');
     function paintLang() {
         const current = getSettings().language || 'en';
-        langGroup.querySelectorAll('.lang-item').forEach(item => {
+        langGroup.querySelectorAll<HTMLElement>('.lang-item').forEach(item => {
             item.classList.toggle('active', item.dataset.lang === current);
         });
-        langGroup.querySelector('[data-action="lang"]').dataset.tooltip = `Typing language: ${languageLabel(current)}`;
+        langGroup.querySelector<HTMLElement>('[data-action="lang"]').dataset.tooltip = `Typing language: ${languageLabel(current)}`;
     }
     paintLang();
-    langGroup.querySelector('[data-action="lang"]').addEventListener('click', e => {
+    langGroup.querySelector<HTMLElement>('[data-action="lang"]').addEventListener('click', e => {
         e.stopPropagation();
         langPopover.hidden = !langPopover.hidden;
     });
-    langGroup.querySelectorAll('.lang-item').forEach(item => {
+    langGroup.querySelectorAll<HTMLElement>('.lang-item').forEach(item => {
         item.addEventListener('click', () => {
             updateSettings({ language: item.dataset.lang });
             paintLang();
@@ -121,7 +127,7 @@ export function renderTopRail(root, { onShowAccount, onShowFriends, extras = [] 
                    <span class="rail-avatar-initial">${escapeHtml(initialOf(user.username))}</span>
                </button>`
             : `<button class="corner-icon-button" data-action="account" aria-label="Account" data-tooltip="Sign in to save stats and join the leaderboard">${ACCOUNT_ICON}</button>`;
-        const avatarBtn = accountIcon.querySelector('.rail-avatar');
+        const avatarBtn = accountIcon.querySelector<HTMLElement>('.rail-avatar');
         if (avatarBtn) avatarBtn.style.setProperty('--avatar-colour', avatarColour(user.username));
 
         // Signed in, the name is already on the avatar's tooltip, so the row
@@ -134,7 +140,7 @@ export function renderTopRail(root, { onShowAccount, onShowFriends, extras = [] 
                <button class="top-rail-link accent" data-action="signup" data-tooltip="Create an account">Sign Up</button>`;
         attachTooltips(auth);
         attachTooltips(accountIcon);
-        [...auth.querySelectorAll('button'), ...accountIcon.querySelectorAll('button')]
+        [...auth.querySelectorAll<HTMLElement>('button'), ...accountIcon.querySelectorAll<HTMLElement>('button')]
             .forEach(btn => btn.addEventListener('click', () => onShowAccount?.()));
     }
     // The rail is one row when signed in and two when signed out, so its
@@ -172,7 +178,7 @@ export function renderTopRail(root, { onShowAccount, onShowFriends, extras = [] 
                 aria-label="Keystroke sound: ${SOUND_LABELS[current]}"
                 data-tooltip="Keystroke sound: ${SOUND_LABELS[current]}. Click to cycle.">${on ? SOUND_ON_ICON : SOUND_OFF_ICON}</button>`;
         attachTooltips(sound);
-        sound.querySelector('button').addEventListener('click', () => {
+        sound.querySelector<HTMLElement>('button').addEventListener('click', () => {
             const now = getSettings().soundTheme || 'off';
             const next = SOUND_THEMES[(SOUND_THEMES.indexOf(now) + 1) % SOUND_THEMES.length];
             updateSettings({ soundTheme: next });
@@ -182,11 +188,11 @@ export function renderTopRail(root, { onShowAccount, onShowFriends, extras = [] 
     paintSound();
 
     // Friends ------------------------------------------------------------
-    const friendsBtn = friends.querySelector('[data-action="rail-friends"]');
+    const friendsBtn = friends.querySelector<HTMLElement>('[data-action="rail-friends"]');
     if (friendsBtn) friendsBtn.addEventListener('click', onShowFriends);
     // How many friends are online, not how many you have - a total is a fact
     // about your account, whereas "2 online" is a reason to open the screen.
-    const friendsOnlineEl = friends.querySelector('[data-badge="friends-online"]');
+    const friendsOnlineEl = friends.querySelector<HTMLElement>('[data-badge="friends-online"]');
     function paintCounts({ friends: friendCount, friendsOnline }) {
         if (friendsBtn) {
             friendsBtn.dataset.tooltip = !friendCount

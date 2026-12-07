@@ -19,7 +19,7 @@ export function isDarkTheme(id) {
 }
 
 const STORAGE_KEY = 'theme';
-const listeners = new Set();
+const listeners = new Set<(theme: string) => void>();
 
 let theme = localStorage.getItem(STORAGE_KEY) || Theme.Dark;
 

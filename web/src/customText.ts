@@ -252,7 +252,7 @@ export function chunkMarkdown(raw, { strip = true } = {}) {
     return chunks;
 }
 
-export function parseCustomContent(raw, filename, options = {}) {
+export function parseCustomContent(raw: string, filename: string, options: { stripMarkdown?: boolean } = {}) {
     const ext = (filename || '').split('.').pop().toLowerCase();
     if (ext === 'srt') return { chunks: parseSrt(raw), language: null, timed: true };
     if (ext === 'vtt') return { chunks: parseVtt(raw), language: null, timed: true };

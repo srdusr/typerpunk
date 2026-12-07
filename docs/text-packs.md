@@ -1,21 +1,11 @@
 # Text packs
 
-Edit passages in `data/packs/*.json` and regenerate the two bundled files from
-the repository root:
+The JSON files in `data/packs/` are the source. Cargo merges them during the
+build, in filename order, and removes duplicate passages within each category.
+The terminal client, API, and WebAssembly client all use the bundled result.
 
-```sh
-node scripts/merge_packs.js
-```
-
-| Generated file | Used by |
-| --- | --- |
-| `texts.json` | The shared Rust core embeds it at compile time. The API reads it by default for race passages. |
-| `web/src/data/texts.json` | The browser fetches it from the static web directory. |
-
-The generated files are checked in so Rust builds can embed the passages
-without running Node.js and the browser can load them from its own directory.
-Commit regenerated files with changes to the source packs. CI checks that
-both copies match the output of the merge script.
+Edit the packs and rebuild the client or server to pick up changes. The
+generated dataset lives in Cargo's build output.
 
 ## Passage fields
 
@@ -40,6 +30,7 @@ served by the API and added to the bundled passages when the client loads. To
 include approved entries from a local instance in the repository:
 
 ```sh
-node scripts/export_approved.js http://localhost:8787
-node scripts/merge_packs.js
+deno run --no-npm --no-remote --allow-net=localhost:8787 \
+  --allow-env=TYPERPUNK_API --allow-write=data/packs \
+  scripts/export_approved.ts http://localhost:8787
 ```

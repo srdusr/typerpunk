@@ -26,10 +26,33 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the commit
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${#GITHUB_SHA}" -eq 64 ]; then
+            git init --object-format=sha256
+          else
+            git init --object-format=sha1
+          fi
+          auth=$(printf 'x-access-token:%s' "$GH_READ_TOKEN" | base64 -w 0)
+          git -c "http.extraHeader=Authorization: Basic $auth" fetch --depth=1 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - name: Run Rust tests
         run: cargo test --locked --workspace --exclude typerpunk-steam
-      - name: Check text pack generation
+      - name: Install web build tools
         run: |
-          node scripts/merge_packs.js
-          git diff --exit-code -- texts.json web/src/data/texts.json
+          rustup target add wasm32-unknown-unknown
+          cargo install --locked wasm-bindgen-cli --version 0.2.127
+          archive="$RUNNER_TEMP/deno.zip"
+          curl --fail --silent --show-error --location \
+            https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip \
+            --output "$archive"
+          printf '%s  %s\n' e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609 "$archive" | sha256sum -c
+          unzip -o "$archive" -d "$RUNNER_TEMP/deno-bin"
+          printf '%s\n' "$RUNNER_TEMP/deno-bin" >> "$GITHUB_PATH"
+      - name: Build the web client
+        run: |
+          deno check --no-config --no-npm --no-remote web/serve.ts scripts/*.ts
+          ./web/build.sh

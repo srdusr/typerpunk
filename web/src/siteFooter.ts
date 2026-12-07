@@ -39,7 +39,13 @@ async function share(result) {
 
 /// `result` is optional: with one, Share offers the score just achieved;
 /// without, it offers the site.
-export function renderSiteFooter(root, { result, onShowPrivacy, onShowContribute } = {}) {
+interface FooterOptions {
+    result?: Parameters<typeof share>[0];
+    onShowPrivacy?: () => void;
+    onShowContribute?: () => void;
+}
+
+export function renderSiteFooter(root, { result, onShowPrivacy, onShowContribute }: FooterOptions = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'site-footer';
     wrap.innerHTML = `

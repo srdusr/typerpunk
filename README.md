@@ -24,7 +24,7 @@ For the terminal client, install Rust and run:
 cargo run --locked -p typerpunk-tui
 ```
 
-For the browser client, install Rust and Node.js and run:
+For the browser client, install the [web build tools](web/README.md#requirements) and run:
 
 ```sh
 ./web/launch.sh

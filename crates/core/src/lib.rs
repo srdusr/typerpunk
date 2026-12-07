@@ -23,3 +23,5 @@ pub mod wasm;
 
 #[cfg(target_arch = "wasm32")]
 pub use wasm::TyperPunkGame;
+/// Passages generated from the source packs at build time.
+pub const BUNDLED_TEXTS: &str = include_str!(concat!(env!("OUT_DIR"), "/texts.json"));

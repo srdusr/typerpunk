@@ -257,10 +257,8 @@ impl App {
     pub fn new() -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let config = Config::new();
         #[derive(Deserialize)]
-        struct RawText { category: String, content: String, attribution: String }
-        // texts.json is stored at repository root; this file is at crates/core/src/app.rs
-        const RAW_TEXTS: &str = include_str!("../../../texts.json");
-        let parsed: Vec<RawText> = serde_json::from_str(RAW_TEXTS)?;
+        struct RawText { category: String, content: String, #[serde(default)] attribution: String }
+        let parsed: Vec<RawText> = serde_json::from_str(crate::BUNDLED_TEXTS)?;
         let texts: Vec<Text> = parsed
             .into_iter()
             .map(|t| Text {
@@ -566,9 +564,8 @@ impl App {
 
     pub fn new_with_config(config: Config) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         #[derive(Deserialize)]
-        struct RawText { category: String, content: String, attribution: String }
-        const RAW_TEXTS: &str = include_str!("../../../texts.json");
-        let parsed: Vec<RawText> = serde_json::from_str(RAW_TEXTS)?;
+        struct RawText { category: String, content: String, #[serde(default)] attribution: String }
+        let parsed: Vec<RawText> = serde_json::from_str(crate::BUNDLED_TEXTS)?;
         let texts: Vec<Text> = parsed
             .into_iter()
             .map(|t| Text {

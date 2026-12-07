@@ -1,6 +1,6 @@
 const STORAGE_KEY = 'typerpunk:pb';
 
-function load() {
+function load(): Record<string, { wpm: number; date: number }> {
     try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
         return raw && typeof raw === 'object' ? raw : {};

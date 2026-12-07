@@ -1,27 +1,13 @@
-#!/usr/bin/env node
-// Writes the store catalogue to web/src/data/store.json.
-//
-// The store reads its catalogue from the server. With no server the page
-// rendered its heading over an empty shop, which looks like a fault rather
-// than a feature that needs signing in. This file is the same fallback the
-// text packs already use: bundled with the client, served from the database
-// and merged over the top once a server exists.
-//
-// Run it after changing prices or adding items:
-//   node scripts/export_store.js
-//
-// It shells out to psql so it needs no node dependencies, matching the rest
-// of the scripts here.
-const { execFileSync } = require('node:child_process');
-const { writeFileSync } = require('node:fs');
-const { join } = require('node:path');
-
-const URL = process.env.DATABASE_URL
+const databaseUrl = Deno.env.get('DATABASE_URL')
     || 'postgresql://typerpunk:typerpunk@localhost/typerpunk';
 
-function query(sql) {
-    const out = execFileSync('psql', [URL, '-At', '-c', sql], { encoding: 'utf8' });
-    return JSON.parse(out.trim() || '[]');
+function query(sql: string) {
+    const result = new Deno.Command('psql', {
+        args: [databaseUrl, '-X', '-v', 'ON_ERROR_STOP=1', '-At', '-c', sql],
+        stderr: 'inherit',
+    }).outputSync();
+    if (!result.success) throw new Error(`psql exited with status ${result.code}`);
+    return JSON.parse(new TextDecoder().decode(result.stdout).trim() || '[]');
 }
 
 const cosmetics = query(`
@@ -48,6 +34,6 @@ const merch = query(`
 
 for (const row of [...bundles, ...merch]) delete row.sort_order;
 
-const out = join(__dirname, '..', 'web', 'src', 'data', 'store.json');
-writeFileSync(out, JSON.stringify({ cosmetics, bundles, merch }, null, 2) + '\n');
+const out = new URL('../web/src/data/store.json', import.meta.url);
+Deno.writeTextFileSync(out, JSON.stringify({ cosmetics, bundles, merch }, null, 2) + '\n');
 console.log(`Wrote ${cosmetics.length} cosmetics, ${bundles.length} bundles and ${merch.length} merch items to ${out}`);

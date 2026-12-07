@@ -37,12 +37,6 @@ struct TextEntry {
     category: Option<String>,
 }
 
-// Every multiplayer room draws from this same pool so every player in a
-// room races the identical passage. Reuses the dataset already shared by
-// the CLI and web app instead of maintaining a separate word list here --
-// falls back to a couple of plain sentences if the file isn't reachable
-// (e.g. the server binary run from somewhere other than the repo root),
-// so a room can still start rather than erroring on an empty pool.
 /// Shortest passage a multiplayer race will use.
 const MIN_RACE_TEXT_CHARS: usize = 120;
 
@@ -57,8 +51,23 @@ fn fallback_race_texts() -> Vec<RaceText> {
 }
 
 fn load_race_texts() -> Vec<RaceText> {
-    let path = std::env::var("TEXTS_JSON_PATH").unwrap_or_else(|_| "texts.json".to_string());
-    match std::fs::read_to_string(&path).ok().and_then(|raw| serde_json::from_str::<Vec<TextEntry>>(&raw).ok()) {
+    let override_path = std::env::var_os("TEXTS_JSON_PATH").filter(|path| !path.is_empty());
+    let override_entries = override_path.and_then(|path| {
+        let path = std::path::PathBuf::from(path);
+        let entries = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Vec<TextEntry>>(&raw).ok())
+            .filter(|entries| {
+                entries
+                    .iter()
+                    .any(|entry| entry.content.chars().count() >= MIN_RACE_TEXT_CHARS)
+            });
+        if entries.is_none() {
+            tracing::warn!("could not load race texts from {} - using bundled packs", path.display());
+        }
+        entries
+    });
+    match override_entries.or_else(|| serde_json::from_str(typerpunk_core::BUNDLED_TEXTS).ok()) {
         Some(entries) if !entries.is_empty() => {
             let pool: Vec<RaceText> = entries
                 .into_iter()
@@ -78,7 +87,7 @@ fn load_race_texts() -> Vec<RaceText> {
             }
         }
         _ => {
-            tracing::warn!("could not load race texts from {path} - using a small built-in fallback pool");
+            tracing::warn!("could not load bundled race texts - using the fallback pool");
             fallback_race_texts()
         }
     }
@@ -165,7 +174,7 @@ async fn main() -> anyhow::Result<()> {
     // Sent on every API response. The API serves JSON to a script, so the
     // policy is narrow: it frames nothing, is framed by nothing, and loads
     // nothing. The static server sends its own, wider policy for the page
-    // itself (see web/serve.mjs).
+    // itself (see web/serve.ts).
     let security_headers = ServiceBuilder::new()
         .layer(SetResponseHeaderLayer::overriding(
             axum::http::header::X_CONTENT_TYPE_OPTIONS,

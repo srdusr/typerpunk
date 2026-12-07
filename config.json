@@ -1,5 +1,4 @@
 {
-    "texts_path": "texts.json",
     "default_text": "The quick brown fox jumps over the lazy dog.",
     "theme": {
         "name": "default",

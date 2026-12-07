@@ -22,7 +22,7 @@ function formatDate(iso) {
     return Number.isNaN(t) ? '' : new Date(t).toLocaleDateString();
 }
 
-export function renderLeaderboardScreen(root, { onBack, onShowPublicProfile, onShowStats, onShowPlaceholder, onShowAccount, onShowFriends, onShowMultiplayer, onShowStore }) {
+export function renderLeaderboardScreen(root, { onBack, onShowPublicProfile, onShowStats, onShowPlaceholder, onShowAccount = undefined, onShowFriends = undefined, onShowMultiplayer, onShowStore }) {
     let selectedMode = MODES[1].key; // time-30, matches the app's own default mode
     let desktopOnly = false;
 

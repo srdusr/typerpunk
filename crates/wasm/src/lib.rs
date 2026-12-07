@@ -159,4 +159,9 @@ impl TyperPunkGame {
 #[wasm_bindgen]
 pub fn init() {
     console_error_panic_hook::set_once();
-} 
+}
+
+#[wasm_bindgen]
+pub fn bundled_texts() -> String {
+    typerpunk_core::BUNDLED_TEXTS.to_owned()
+}

@@ -10,7 +10,7 @@ import { api, apiUrl } from '../api.js';
 // onShowAccount is accepted but intentionally not supplied by app.js for this
 // screen: the top rail's identity control is already pointing here, so it has
 // nothing to navigate to. Declared so the shared rail call below resolves.
-export function renderAccountScreen(root, { onBack, onShowAccount, onShowStats, onShowPlaceholder, onShowLeaderboard, onShowFriends, onShowMultiplayer, onShowStore }) {
+export function renderAccountScreen(root, { onBack, onShowAccount = undefined, onShowStats, onShowPlaceholder, onShowLeaderboard, onShowFriends, onShowMultiplayer, onShowStore }) {
     let mode = 'login'; // 'login' | 'register'
     let stopped = false;
     // null = checking, true/false once the now-playing probe resolves --
