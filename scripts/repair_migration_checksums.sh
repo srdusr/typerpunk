@@ -1,45 +1,13 @@
 #!/usr/bin/env bash
 #
-# Re-blesses the stored checksum of an applied migration whose file has been
-# edited since it ran.
+# Usage: DATABASE_URL=postgres://... scripts/repair_migration_checksums.sh [--yes]
 #
-# sqlx records SHA-384 over the whole migration file, byte for byte
-# (sqlx-core/src/migrate/source.rs reads the file with read_to_string and
-# migration.rs hashes sql.as_bytes(); nothing is normalised, so a changed
-# comment, a changed line ending or an added BOM all change the checksum).
-# On startup it compares each file against the checksum stored in
-# _sqlx_migrations and refuses to run if they differ:
+# Compare applied SQLx migration checksums with the current SQL files.
+# The default reports differences. --yes updates the stored checksums.
 #
-#     Error: migration 6 was previously applied but has been modified
-#
-# That is the correct default. It is also unrecoverable for a database that
-# holds real data, because the only other way out is to rebuild it. This
-# script is the recovery path: it writes the current file's checksum over the
-# stored one, for the versions where they disagree.
-#
-# WHAT THIS DOES NOT DO
-#
-# It cannot tell a harmless edit from a harmful one. It does not have the
-# file as it was when the migration ran, so it cannot diff against it.
-# Blessing a checksum tells the database "the current file is what was
-# applied here". If the SQL itself changed, that statement is false, and the
-# database is now silently out of step with the schema the code expects.
-#
-# Use it only when the edit is known to be non-semantic - a comment, a
-# reformat, a line ending. Otherwise write a new migration.
-#
-# USAGE
-#
-#     DATABASE_URL=postgres://... scripts/repair_migration_checksums.sh
-#     DATABASE_URL=postgres://... scripts/repair_migration_checksums.sh --yes
-#
-# Without --yes it only reports. It is idempotent either way: a run with
-# nothing to repair changes nothing and exits 0.
-#
-# It must run BEFORE the new binary is started. The server applies migrations
-# on startup and exits on the mismatch, so a service restarted first stays
-# down.
-
+# Before using --yes, verify the original and current SQL have the same
+# effect. A checksum update does not apply SQL or repair the schema.
+# For schema changes, restore the original file and add a new migration.
 set -euo pipefail
 
 MIGRATIONS_DIR="${MIGRATIONS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/crates/server/migrations}"
@@ -48,7 +16,7 @@ APPLY=no
 for arg in "$@"; do
     case "$arg" in
         --yes) APPLY=yes ;;
-        --help|-h) sed -n '2,44p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h) sed -n '2,/^set -euo/{ /^set -euo/d; p; }' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
@@ -63,20 +31,18 @@ if [ ! -d "$MIGRATIONS_DIR" ]; then
     exit 2
 fi
 
-# psql's own connection-URI support, so nothing here has to parse a URL.
 psql_do() {
     psql "$DATABASE_URL" --no-psqlrc --quiet --tuples-only --no-align \
         --set ON_ERROR_STOP=1 "$@"
 }
 
-if ! psql_do -c "SELECT 1 FROM _sqlx_migrations LIMIT 1" > /dev/null 2>&1; then
+migration_table="$(psql_do -c "SELECT to_regclass('_sqlx_migrations')")"
+if [ -z "$migration_table" ]; then
     echo "no _sqlx_migrations table in this database - nothing has been applied yet, so there is nothing to repair."
     exit 0
 fi
 
-# One row per applied migration, as version<US>checksum. The separator is
-# \x1f rather than a tab because a tab is IFS whitespace: an empty field
-# would silently shift every later field one place left.
+# Separate fields with US (0x1f) to preserve empty fields.
 stored="$(psql_do -F $'\x1f' -c "SELECT version, encode(checksum, 'hex') FROM _sqlx_migrations")"
 
 mismatched=0
@@ -126,8 +92,7 @@ if [ "$APPLY" != yes ]; then
     exit 1
 fi
 
-# One transaction: a partial repair leaves the server refusing to start on
-# whichever migration was not reached.
+# Apply all checksum updates in one transaction.
 {
     echo "BEGIN;"
     printf '%s\n' "${updates[@]}"

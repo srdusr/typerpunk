@@ -10,16 +10,7 @@ const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PORT = Number(process.env.PORT) || 4173;
 const HOST = process.env.HOST || '0.0.0.0';
 
-// Sent with every response.
-//
-// The API origin is separate during development, so connect-src has to allow
-// it. In production the reverse proxy makes the API same-origin and
-// API_ORIGIN can be left unset, which drops the extra source.
-// Both hostnames, because src/devApiOrigin.js builds the API URL from
-// location.hostname: open this server on 127.0.0.1 rather than localhost and
-// the page's own policy refused every API call, blaming the CSP rather than
-// the mismatch. Production is unaffected - there the proxy makes the API
-// same-origin and API_ORIGIN is empty.
+// Allow either local hostname for the API and WebSocket during development.
 const DEV_API_ORIGINS = [
     'http://localhost:8787', 'ws://localhost:8787',
     'http://127.0.0.1:8787', 'ws://127.0.0.1:8787',
