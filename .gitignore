@@ -1,23 +1,19 @@
-# Cargo.lock is committed on purpose: this workspace produces binaries, not
-# a library, so the lockfile is what makes a deployed build reproducible and
-# a dependency audit meaningful.
-
-/target
-/archives
-/web/wasm
-/typerpunk.db
-/typerpunk.db-journal
-/crates/server/*.db
-/crates/server/*.db-journal
-/crates/server/.env
-
-# Browser console dump kept for debugging, not part of the project
+/target/
+/archives/
+/web/wasm/
+/crates/wasm/pkg/
+/.deploy/
+/.claude/
+/.nightshift/
 /console-export-*.txt
 
-# Python bytecode from the Playwright test suite
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
 __pycache__/
 *.pyc
-
-# Working notes from the nightshift runs. Kept on disk, not published: they
-# are a log of how the work got done, not part of the project.
-/.nightshift/
