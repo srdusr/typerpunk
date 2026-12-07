@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: typerpunk_test
+          POSTGRES_USER: typerpunk
+          POSTGRES_PASSWORD: typerpunk_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U typerpunk -d typerpunk_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Rust tests
+        run: cargo test --locked --workspace --exclude typerpunk-steam
+      - name: Check text pack generation
+        run: |
+          node scripts/merge_packs.js
+          git diff --exit-code -- texts.json web/src/data/texts.json
